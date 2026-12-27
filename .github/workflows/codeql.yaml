@@ -32,6 +32,9 @@ jobs:
   analyze-project:
     name: Analyze ${{ matrix.project.codeql }} / ${{ matrix.cloud.slug }}
     runs-on: ubuntu-latest
+    env:
+      # The Go extractor skips *_test.go files by default.
+      CODEQL_EXTRACTOR_GO_OPTION_EXTRACT_TESTS: "true"
     strategy:
       fail-fast: false
       matrix:
