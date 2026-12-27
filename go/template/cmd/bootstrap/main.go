@@ -104,7 +104,7 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	client, err := azcosmos.NewClientWithKey(endpoint, cred, repositories.CosmosClientOptions(endpoint, emulator))
+	client, err := azcosmos.NewClientWithKey(endpoint, cred, repositories.CosmosClientOptions())
 	if err != nil {
 		return err
 	}

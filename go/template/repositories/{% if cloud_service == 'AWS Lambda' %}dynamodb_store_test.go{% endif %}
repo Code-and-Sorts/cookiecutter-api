@@ -1,0 +1,26 @@
+{%- set all_ops = path_resources | map(attribute='operations') | sum(start=[]) | unique | list -%}
+package repositories
+{%- if 'list' in all_ops %}
+
+import (
+	"math"
+	"strconv"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"{{project_endpoint}}/models"
+)
+
+func TestListRejectsInvalidDynamoDBLimitsBeforeScanning(t *testing.T) {
+	s := newStore[models.BaseEntity]("Item", Container{})
+	limits := []int{-1, 0}
+	if strconv.IntSize == 64 {
+		limits = append(limits, math.MaxInt)
+	}
+	for _, limit := range limits {
+		_, err := s.list(t.Context(), limit)
+		require.Error(t, err, "limit %d", limit)
+	}
+}
+{%- endif %}

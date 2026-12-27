@@ -1,4 +1,3 @@
-{%- set prefix = {'Azure Function App': 'COSMOS_CONTAINER_', 'GCP Cloud Function': 'FIRESTORE_COLLECTION_', 'AWS Lambda': 'DYNAMODB_TABLE_NAME_'}[cloud_service] -%}
 {%- if cloud_service == 'Azure Function App' %}
 import { CosmosClient, PartitionKeyKind } from '@azure/cosmos';
 import { cosmosClientOptions } from '@config/container';
@@ -12,6 +11,8 @@ const TIMEOUT_MS = 120_000;
 const MAX_DELAY_MS = 8_000;
 
 class NotEmulatorError extends Error {}
+{%- if cloud_service != 'GCP Cloud Function' %}
+{%- set prefix = 'COSMOS_CONTAINER_' if cloud_service == 'Azure Function App' else 'DYNAMODB_TABLE_NAME_' %}
 
 const storeNames = (): string[] =>
   [
@@ -21,6 +22,7 @@ const storeNames = (): string[] =>
   ]
     .filter((name, index, names) => names.indexOf(name) === index)
     .sort();
+{%- endif %}
 {%- if cloud_service == 'Azure Function App' %}
 
 const bootstrap = async (): Promise<void> => {
@@ -36,7 +38,6 @@ const bootstrap = async (): Promise<void> => {
         id: name,
         partitionKey: { paths: ['/id'], kind: PartitionKeyKind.Hash },
       });
-      console.log(`Container ${env.COSMOS_DB_DATABASE_NAME}/${name} is ready.`);
     }
   } finally {
     client.dispose();
@@ -51,9 +52,8 @@ const bootstrap = async (): Promise<void> => {
   }
   const response = await fetch(`http://${host}/`, { signal: AbortSignal.timeout(5_000) });
   if ((await response.text()).trim() !== 'Ok') {
-    throw new Error(`${host} is not a Firestore emulator.`);
+    throw new Error('Unexpected response from the Firestore emulator.');
   }
-  console.log(`Firestore emulator at ${host} is ready for project ${env.GCP_PROJECT_ID} (collections: ${storeNames().join(', ')}).`);
 };
 {%- else %}
 
@@ -79,7 +79,6 @@ const bootstrap = async (): Promise<void> => {
         }
       }
       await waitUntilTableExists({ client, maxWaitTime: 30 }, { TableName: name });
-      console.log(`Table ${name} is ready.`);
     }
   } finally {
     client.destroy();
@@ -92,21 +91,22 @@ const main = async (): Promise<void> => {
   for (let delay = 1_000; ; delay = Math.min(delay * 2, MAX_DELAY_MS)) {
     try {
       await bootstrap();
+      console.log('Emulator is ready.');
       return;
     } catch (error) {
-      if (error instanceof NotEmulatorError) {
+      if (error instanceof NotEmulatorError || Date.now() + delay > deadline) {
         throw error;
       }
-      if (Date.now() + delay > deadline) {
-        throw new Error(`The emulator was not ready within ${TIMEOUT_MS / 1000} s.`, { cause: error });
-      }
-      console.error(`Waiting for the emulator (${error?.name ?? error}); retrying in ${delay / 1000} s.`);
+      console.error(`Waiting for the emulator. Retrying in ${delay / 1000} s.`);
       await new Promise((resolve) => setTimeout(resolve, delay));
     }
   }
 };
 
-main().catch((error) => {
-  console.error(error);
+main().catch((error: unknown) => {
+  // SDK errors can include credentials and connection settings.
+  console.error(
+    error instanceof NotEmulatorError ? error.message : `The emulator was not ready within ${TIMEOUT_MS / 1000} s.`,
+  );
   process.exit(1);
 });
