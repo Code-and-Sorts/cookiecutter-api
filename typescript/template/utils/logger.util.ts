@@ -82,10 +82,26 @@ export const loggerProvider = createLoggerProvider(process.env);
 logs.setGlobalLoggerProvider(loggerProvider);
 {%- if not azure %}
 
+// The batch processor ignores overlapping flushes. Share one follow-up until it starts taking records.
+let lastFlush = Promise.resolve();
+let queuedFlush: Promise<void> | undefined;
+
+const scheduleFlush = (): Promise<void> => {
+  if (!queuedFlush) {
+    const run = () => {
+      queuedFlush = undefined;
+      return loggerProvider.forceFlush();
+    };
+    queuedFlush = lastFlush.then(run, run);
+    lastFlush = queuedFlush;
+  }
+  return queuedFlush;
+};
+
 // Keep export delays inside the ten-second response budget even after an eight-second database timeout.
 export const flushLogs = async (): Promise<void> => {
   try {
-    await callWithTimeout(loggerProvider.forceFlush(), 500);
+    await callWithTimeout(scheduleFlush(), 500);
   } catch {
     console.error('OpenTelemetry log flush failed or timed out.');
   }

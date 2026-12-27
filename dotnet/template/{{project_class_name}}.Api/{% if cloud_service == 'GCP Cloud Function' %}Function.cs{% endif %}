@@ -14,11 +14,13 @@ public class Function : IHttpFunction
 {
     private readonly IReadOnlyDictionary<string, IResourceHandler> _handlers;
     private readonly ILogger<Function> _logger;
+    private readonly LogFlusher? _logs;
 
-    public Function(IEnumerable<IResourceHandler> handlers, ILogger<Function> logger)
+    public Function(IEnumerable<IResourceHandler> handlers, ILogger<Function> logger, LogFlusher? logs = null)
     {
         _handlers = handlers.ToDictionary(handler => handler.Endpoint);
         _logger = logger;
+        _logs = logs;
     }
 
     public async Task HandleAsync(HttpContext context)
@@ -26,6 +28,11 @@ public class Function : IHttpFunction
         var request = context.Request;
         var response = context.Response;
         var ct = context.RequestAborted;
+        if (_logs != null)
+        {
+            // Cloud Run may suspend the instance once the response is sent.
+            response.OnStarting(_logs.FlushAsync);
+        }
 
         // Handlers read context.RequestAborted, so it now also ends at the deadline.
         using var deadline = RequestDeadline.Start(ct);

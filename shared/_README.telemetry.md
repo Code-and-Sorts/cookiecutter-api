@@ -20,7 +20,7 @@ The standard environment variables pick where the records go:
 | Neither | {{ telemetry.console }} |
 
 {% if cloud_service != 'Azure Function App' -%}
-The API allows up to 500 ms for {{ 'each synchronous OTLP log export' if language == 'dotnet' else 'the log flush before returning a response' }}.
+The API allows up to 500 ms for {{ 'each synchronous OTLP log export' if language == 'dotnet' and cloud_service == 'AWS Lambda' else 'the log flush before returning a response' }}.
 If the collector stalls, the response still goes out and some records may be lost.
 
 {% endif -%}

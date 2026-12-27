@@ -175,7 +175,8 @@ describe('routing', () => {
 
     it('should return the generic 500 even if the collector stalls', async () => {
         jest.useFakeTimers();
-        const flush = jest.spyOn(loggerProvider, 'forceFlush').mockImplementation(() => new Promise<void>(() => {}));
+        const stalled = Promise.withResolvers<void>();
+        const flush = jest.spyOn(loggerProvider, 'forceFlush').mockReturnValueOnce(stalled.promise);
         const diagnostic = jest.spyOn(console, 'error').mockImplementation(() => undefined);
         try {
             controllers['{{ first.name | to_lower_camel }}Controller'].{{ p[3] }}.mockRejectedValueOnce(new Error('database failed'));
@@ -185,6 +186,7 @@ describe('routing', () => {
             expect(flush).toHaveBeenCalledTimes(1);
             expect(diagnostic).toHaveBeenCalledTimes(1);
         } finally {
+            stalled.resolve();
             flush.mockRestore();
             diagnostic.mockRestore();
             jest.useRealTimers();

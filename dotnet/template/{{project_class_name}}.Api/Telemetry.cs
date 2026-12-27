@@ -1,9 +1,14 @@
 {%- set azure = cloud_service == 'Azure Function App' -%}
+{%- set gcp = cloud_service == 'GCP Cloud Function' -%}
 {%- set aws = cloud_service == 'AWS Lambda' -%}
 namespace {{project_class_name}}.Api;
 
 using System;
 using System.Collections.Generic;
+{%- if gcp %}
+using System.Threading;
+using System.Threading.Tasks;
+{%- endif %}
 {%- if aws %}
 using System.Diagnostics;
 using System.Linq;
@@ -78,9 +83,14 @@ public static class Telemetry
                     {
                         ConfigureOtlp(exporter, configuration);
 {%- if not azure %}
-                        // Serverless hosts can suspend the process as soon as the response is sent.
                         exporter.TimeoutMilliseconds = Math.Min(exporter.TimeoutMilliseconds, 500);
+{%- if gcp %}
+                        // A synchronous exporter serializes concurrent requests behind a slow collector.
+                        processor.ExportProcessorType = ExportProcessorType.Batch;
+{%- else %}
+                        // Lambda can freeze the process as soon as the invocation returns.
                         processor.ExportProcessorType = ExportProcessorType.Simple;
+{%- endif %}
 {%- endif %}
                     });
                 }
@@ -90,6 +100,8 @@ public static class Telemetry
 {%- if azure %}
         // Runs each invocation in the trace the host started and stops the host exporting the worker's logs again.
         telemetry.UseFunctionsWorkerDefaults();
+{%- elif gcp %}
+        services.AddSingleton<LogFlusher>();
 {%- endif %}
         return services;
     }
@@ -136,3 +148,41 @@ public static class Telemetry
     }
 {%- endif %}
 }
+{%- if gcp %}
+
+// Only one worker waits on the SDK. Requests arriving during an export share the next flush.
+public sealed class LogFlusher(LoggerProvider provider)
+{
+    private const int BudgetMs = 500;
+    private readonly Lock _gate = new();
+    private Task _last = Task.CompletedTask;
+    private Task? _queued;
+
+    public async Task FlushAsync()
+    {
+        Task flush;
+        lock (_gate)
+        {
+            _queued ??= _last.ContinueWith(_ =>
+            {
+                lock (_gate)
+                {
+                    _queued = null;
+                }
+                provider.ForceFlush(BudgetMs);
+            }, TaskScheduler.Default);
+            _last = flush = _queued;
+        }
+
+        try
+        {
+            await flush.WaitAsync(TimeSpan.FromMilliseconds(BudgetMs));
+        }
+        catch (Exception)
+        {
+            // Export failures must never replace the HTTP response.
+            Console.Error.WriteLine("OpenTelemetry log flush failed or timed out.");
+        }
+    }
+}
+{%- endif %}

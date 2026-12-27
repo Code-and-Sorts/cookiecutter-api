@@ -369,7 +369,7 @@ Resources that use the same container share its records: there is no type discri
     'app_insights': 'Application Insights, through the Azure Monitor exporter',
     'console': "The platform's own `ILogger` console, as before (" ~ {'Azure Function App': 'the Functions worker', 'GCP Cloud Function': 'the Functions Framework', 'AWS Lambda': '`AddConsole`'}[cloud_service] ~ '); OpenTelemetry is only added when a setting above is set',
     'azure': 'The worker tells the host the app exports its own logs, so the host does not export them again. ASP.NET Core request logs are exported from `Warning` up, because the host records every request.',
-    'flush': 'records are exported as they are written',
+    'flush': 'concurrent requests share batched log exports before the response starts' if cloud_service == 'GCP Cloud Function' else 'records are exported as they are written',
 } -%}
 {% include 'shared/_README.telemetry.md' %}
 ## Development Workflow

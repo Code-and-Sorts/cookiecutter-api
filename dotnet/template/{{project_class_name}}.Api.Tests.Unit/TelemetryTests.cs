@@ -123,7 +123,40 @@ public class TelemetryTests
         Assert.Equal("application/x-protobuf", contentType);
     }
 
-{%- if not azure %}
+{%- if not azure and not aws %}
+    [Fact]
+    public async Task ConcurrentFailures_ShareOneBoundedWaitForAStalledCollector()
+    {
+        using var listener = new HttpListener();
+        var endpoint = $"http://127.0.0.1:{FreePort()}/";
+        listener.Prefixes.Add(endpoint);
+        listener.Start();
+        var configuration = Configuration((OtlpLogs, endpoint), ("OTEL_EXPORTER_OTLP_LOGS_TIMEOUT", "10000"));
+        using var provider = new ServiceCollection().AddSingleton(configuration).AddTelemetry(configuration).BuildServiceProvider();
+        var logger = provider.GetRequiredService<ILogger<Function>>();
+        var logs = provider.GetRequiredService<LogFlusher>();
+        var ct = TestContext.Current.CancellationToken;
+
+        async Task FailRequest()
+        {
+            var (status, _) = ErrorDetector.Classify(new InvalidOperationException("database failed"), logger, ct);
+            await logs.FlushAsync();
+            Assert.Equal(500, status);
+        }
+
+        var first = Task.Run(FailRequest, ct);
+        var request = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10), ct);
+        try
+        {
+            var concurrent = Enumerable.Range(0, 12).Select(_ => Task.Run(FailRequest, ct));
+            await Task.WhenAll(concurrent.Append(first)).WaitAsync(TimeSpan.FromSeconds(2), ct);
+        }
+        finally
+        {
+            request.Response.Close();
+        }
+    }
+{%- elif aws %}
     [Fact]
     public async Task AddTelemetry_DoesNotWaitForAStalledCollector()
     {
