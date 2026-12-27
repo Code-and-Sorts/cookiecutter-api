@@ -11,6 +11,9 @@ import (
 {%- if 'list' in all_ops %}
 	"fmt"
 {%- endif %}
+{%- elif cloud_service == 'AWS Lambda' and 'list' in all_ops %}
+	"errors"
+	"math"
 {%- endif %}
 {% if cloud_service == 'Azure Function App' %}
 {%- if need_get or need_write %}
@@ -230,6 +233,11 @@ func (s *store[T, P]) list(ctx context.Context, limit int) ([]T, error) {
 		results = append(results, item)
 	}
 {%- elif cloud_service == 'AWS Lambda' %}
+	if limit < 1 || limit > math.MaxInt32 {
+		return nil, errors.New("DynamoDB scan limit must be a positive int32")
+	}
+	scanLimit := int32(limit)
+
 	filter := expression.Equal(expression.Name("isDeleted"), expression.Value(false))
 	expr, err := expression.NewBuilder().WithFilter(filter).Build()
 	if err != nil {
@@ -244,7 +252,7 @@ func (s *store[T, P]) list(ctx context.Context, limit int) ([]T, error) {
 			ExpressionAttributeNames:  expr.Names(),
 			ExpressionAttributeValues: expr.Values(),
 			ExclusiveStartKey:         lastKey,
-			Limit:                     aws.Int32(int32(limit)),
+			Limit:                     aws.Int32(scanLimit),
 		})
 		if err != nil {
 			return nil, err

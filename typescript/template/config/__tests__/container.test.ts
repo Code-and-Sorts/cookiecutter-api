@@ -65,17 +65,13 @@ describe('container', () => {
             expect(options).not.toHaveProperty('key');
         });
 
-        it('should keep the configured endpoint for the emulator', () => {
-            const options = cosmosClientOptions(settings('http://localhost:8081/', true));
+        it.each(['http', 'https'])('should keep the %s emulator endpoint and default transport', (protocol) => {
+            const url = `${protocol}://localhost:8081/`;
+            const options = cosmosClientOptions(settings(url, true));
 
+            expect(options.endpoint).toBe(url);
             expect(options.connectionPolicy).toEqual({ ...cosmosConnectionPolicy, enableEndpointDiscovery: false });
             expect(options.agent).toBeUndefined();
-        });
-
-        it('should skip certificate checks only for an https emulator', () => {
-            const options = cosmosClientOptions(settings('https://localhost:8081/', true));
-
-            expect((options.agent as unknown as { options: { rejectUnauthorized: boolean } }).options.rejectUnauthorized).toBe(false);
         });
     });
 {%- endif %}
