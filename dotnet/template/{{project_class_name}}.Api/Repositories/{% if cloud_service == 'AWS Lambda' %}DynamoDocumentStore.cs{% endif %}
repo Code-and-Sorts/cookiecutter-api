@@ -37,7 +37,7 @@ public class DynamoDocumentStore<T>(IAmazonDynamoDB client, string tableName) : 
                 FilterExpression = "isDeleted = :isDeleted",
                 ExpressionAttributeValues = new Dictionary<string, AttributeValue> { { ":isDeleted", new AttributeValue { BOOL = false } } },
                 ExclusiveStartKey = lastEvaluatedKey,
-                Limit = limit,
+                Limit = limit - results.Count,
             }, ct);
 
             results.AddRange((response.Items ?? []).Select(FromItem));

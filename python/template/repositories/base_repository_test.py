@@ -503,15 +503,13 @@ def describe_dynamodb_storage():
         def test_reads_more_pages_until_limit(table):
             table.scan.side_effect = [
                 {"Items": [dict(_stored_item)], "LastEvaluatedKey": {"id": ITEM_ID}},
-                {"Items": [
-                    {**_stored_item, "id": _ID2, "name": "mockName2"},
-                    {**_stored_item, "id": "third", "name": "mockName3"},
-                ], "LastEvaluatedKey": {"id": "third"}},
+                {"Items": [], "LastEvaluatedKey": {"id": "deleted"}},
+                {"Items": [{**_stored_item, "id": _ID2, "name": "mockName2"}], "LastEvaluatedKey": {"id": _ID2}},
             ]
             result = asyncio.run(_repository(table)._get_list(2))
 
-            assert table.scan.await_count == 2
-            assert table.scan.await_args.kwargs["ExclusiveStartKey"] == {"id": ITEM_ID}
+            assert [call.kwargs["Limit"] for call in table.scan.await_args_list] == [2, 1, 1]
+            assert table.scan.await_args.kwargs["ExclusiveStartKey"] == {"id": "deleted"}
             assert result == _responses
 
         def test_empty_result(table):

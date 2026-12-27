@@ -7,6 +7,7 @@ on:
       - copier.yml
       - shared/**
       - .github/workflows/validate-infra.yaml
+      - .github/scripts/install_actionlint.sh
       - .github/actions/setup-copier-template/**
     branches:
       - main
@@ -16,6 +17,7 @@ on:
       - copier.yml
       - shared/**
       - .github/workflows/validate-infra.yaml
+      - .github/scripts/install_actionlint.sh
       - .github/actions/setup-copier-template/**
 
 permissions:
@@ -109,13 +111,12 @@ jobs:
         shell: bash
 
       - name: Install actionlint
-        working-directory: KittenClaws
-        run: bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash)
+        run: bash .github/scripts/install_actionlint.sh
         shell: bash
 
       - name: Lint the deploy workflow
         working-directory: KittenClaws
-        run: ./actionlint -color .github/workflows/deploy.yml
+        run: '"$RUNNER_TEMP/actionlint" -color .github/workflows/deploy.yml'
         shell: bash
 
       - name: Set up uv
