@@ -466,7 +466,6 @@ def describe_dynamodb_storage():
         table.get_item = AsyncMock()
         table.scan = AsyncMock()
         table.put_item = AsyncMock()
-        table.update_item = AsyncMock()
         return table
 
     def _repository(table):
@@ -542,31 +541,31 @@ def describe_dynamodb_storage():
             assert asyncio.run(_repository(table)._get_list(100)) == []
 
     def describe_delete():
-        @pytest.mark.parametrize("user_id, update, user_values", [
-            ("editor", "SET isDeleted = :val, updatedTimestamp = :updated, updatedBy = :user", {":user": "editor"}),
-            (None, "SET isDeleted = :val, updatedTimestamp = :updated REMOVE updatedBy", {}),
-        ])
-        def test_flags_item_deleted(table, user_id, update, user_values):
-            with patch(_TIMESTAMP, return_value=_NOW):
+        @pytest.mark.parametrize("user_id, user_fields", [("editor", {"updatedBy": "editor"}), (None, {})])
+        def test_delete_advances_the_version_even_when_the_clock_is_behind(table, user_id, user_fields):
+            version = "2024-08-10T20:41:30.124Z"
+            table.get_item.return_value = {"Item": {**_stored_item, "updatedTimestamp": version, "updatedBy": "old"}}
+            with patch(_TIMESTAMP, return_value=_CREATED):
                 asyncio.run(_repository(table)._delete(ITEM_ID, user_id))
 
-            table.update_item.assert_awaited_once_with(
-                Key={"id": ITEM_ID},
-                UpdateExpression=update,
-                ConditionExpression="attribute_exists(id) AND (attribute_not_exists(isDeleted) OR isDeleted = :false)",
-                ExpressionAttributeValues={":val": True, ":false": False, ":updated": _NOW, **user_values}
+            table.get_item.assert_awaited_once_with(Key={"id": ITEM_ID}, ConsistentRead=True)
+            table.put_item.assert_awaited_once_with(
+                Item={**_stored_item, "isDeleted": True, "updatedTimestamp": "2024-08-10T20:41:30.125Z", **user_fields},
+                ConditionExpression="updatedTimestamp = :version AND (attribute_not_exists(isDeleted) OR isDeleted = :live)",
+                ExpressionAttributeValues={":version": version, ":live": False},
             )
 
-        def test_missing_or_deleted_is_not_found(table):
-            table.update_item.side_effect = ClientError(
-                {"Error": {"Code": "ConditionalCheckFailedException", "Message": "failed"}}, "UpdateItem"
-            )
+        @pytest.mark.parametrize("response", [{}, {"Item": {**_stored_item, "isDeleted": True}}])
+        def test_missing_or_deleted_is_not_found(table, response):
+            table.get_item.return_value = response
             with pytest.raises(NotFoundError):
                 asyncio.run(_repository(table)._delete(ITEM_ID))
+            table.put_item.assert_not_awaited()
 
-        def test_other_errors_propagate(table):
-            table.update_item.side_effect = ClientError(
-                {"Error": {"Code": "ProvisionedThroughputExceededException", "Message": "slow down"}}, "UpdateItem"
+        def test_conflicting_write_propagates(table):
+            table.get_item.return_value = {"Item": dict(_stored_item)}
+            table.put_item.side_effect = ClientError(
+                {"Error": {"Code": "ConditionalCheckFailedException", "Message": "conflict"}}, "PutItem"
             )
             with pytest.raises(ClientError):
                 asyncio.run(_repository(table)._delete(ITEM_ID))

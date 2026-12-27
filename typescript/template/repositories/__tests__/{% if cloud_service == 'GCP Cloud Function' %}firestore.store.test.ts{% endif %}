@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, jest } from '@jest/globals';
-import { CollectionReference, FieldValue, Firestore, Timestamp } from '@google-cloud/firestore';
+import { CollectionReference, FieldPath, FieldValue, Firestore, Timestamp } from '@google-cloud/firestore';
 import { FirestoreStore, firestoreStoreFactory } from '@repositories';
 import { MockFn } from '../../test/mocks';
 
@@ -47,13 +47,31 @@ describe('FirestoreStore', () => {
         expect(limit).toHaveBeenCalledWith(5);
     });
 
-    it('should set the document on create and write', async () => {
+    it('should create the document', async () => {
         await store.create(record);
         expect(create).toHaveBeenCalledWith(record);
-        get.mockResolvedValue(snapshot({ ...record, updatedBy: 'old' }));
+    });
+
+    it('should write and remove literal top-level fields using the snapshot version', async () => {
+        const legacy = { ...record, 'user.data': 'literal', 'a/b': 42, updatedBy: 'old' };
+        get.mockResolvedValue(snapshot(legacy));
         const read = await store.read(id);
-        expect(await store.write(record, read)).toBe(true);
-        expect(update).toHaveBeenCalledWith({ ...record, updatedBy: FieldValue.delete() }, { lastUpdateTime: updateTime });
+        const changed = { ...record, 'user.data': 'literal', 'a/b': 42 };
+        expect(await store.write(changed, read)).toBe(true);
+        expect(update).toHaveBeenCalledWith(
+            ...Object.entries(changed).flatMap(([key, value]) => [new FieldPath(key), value]),
+            new FieldPath('updatedBy'), FieldValue.delete(),
+            { lastUpdateTime: updateTime },
+        );
+
+        await store.write(record, read);
+        expect(update).toHaveBeenLastCalledWith(
+            ...Object.entries(record).flatMap(([key, value]) => [new FieldPath(key), value]),
+            new FieldPath('user.data'), FieldValue.delete(),
+            new FieldPath('a/b'), FieldValue.delete(),
+            new FieldPath('updatedBy'), FieldValue.delete(),
+            { lastUpdateTime: updateTime },
+        );
     });
 
     it('should soft delete only a live document, setting or removing updatedBy', async () => {

@@ -15,7 +15,6 @@ from datetime import datetime, timedelta
 import aioboto3
 from boto3.dynamodb.conditions import Attr
 from botocore.config import Config
-from botocore.exceptions import ClientError
 {%- endif %}
 from typing import ClassVar, List
 from models import BaseResponse, generate_utc_timestamp
@@ -271,23 +270,8 @@ class BaseRepository[ResponseT: BaseResponse]:
         )
 {%- endif %}
 {%- if cloud_service == 'AWS Lambda' %}
-        update = "SET isDeleted = :val, updatedTimestamp = :updated"
-        values = {":val": True, ":false": False, ":updated": generate_utc_timestamp()}
-        if user_id:
-            update += ", updatedBy = :user"
-            values[":user"] = user_id
-        else:
-            update += " REMOVE updatedBy"
-        try:
-            async with self._table() as table:
-                await table.update_item(
-                    Key={"id": item_id},
-                    UpdateExpression=update,
-                    ConditionExpression="attribute_exists(id) AND (attribute_not_exists(isDeleted) OR isDeleted = :false)",
-                    ExpressionAttributeValues=values
-                )
-        except ClientError as error:
-            if error.response["Error"]["Code"] == "ConditionalCheckFailedException":
-                raise self._not_found(item_id) from None
-            raise
+        stored, version = await self._get_stored(item_id, for_write=True)
+        stored.pop("updatedBy", None)
+        stored.update(isDeleted=True, updatedTimestamp=generate_utc_timestamp(), **_user_fields(user_id, "updatedBy"))
+        await self._write(stored, version)
 {%- endif %}

@@ -67,7 +67,7 @@ def test_a_write_stores_the_new_name(api, resource, operation, make_record, stor
     assert (saved["name"], saved["isDeleted"]) == (name, False)
 
 
-@pytest.mark.each_operation("update", "replace")
+@pytest.mark.each_operation("update", "replace", "delete")
 def test_dynamodb_advances_the_version_even_when_the_writer_clock_is_behind(api, project, resource, operation, store):
     if project.cloud != "aws":
         pytest.skip("Only DynamoDB uses updatedTimestamp as the write precondition")
@@ -80,4 +80,6 @@ def test_dynamodb_advances_the_version_even_when_the_writer_clock_is_behind(api,
     assert response.status_code == 200, response.text
     saved = stored(store, resource, record["id"])
     assert saved["updatedTimestamp"] > record["updatedTimestamp"]
-    assert response.json() == response_of(saved)
+    assert saved["isDeleted"] == (operation == "delete")
+    if operation != "delete":
+        assert response.json() == response_of(saved)

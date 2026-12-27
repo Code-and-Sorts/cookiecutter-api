@@ -1,4 +1,4 @@
-import { DynamoDBDocumentClient, GetCommand, PutCommand, ScanCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { DynamoDBDocumentClient, GetCommand, PutCommand, ScanCommand } from '@aws-sdk/lib-dynamodb';
 import { BaseItemRecord } from '@models';
 import { DocumentStore, StoreFactory } from './document.store';
 
@@ -58,28 +58,17 @@ export class DynamoStore<T extends BaseItemRecord> implements DocumentStore<T> {
   };
 
   softDelete = async (id: string, updatedTimestamp: string, updatedBy?: string): Promise<boolean> => {
-    const set = 'SET isDeleted = :deleted, updatedTimestamp = :ts';
-    try {
-      await this.client.send(new UpdateCommand({
-        TableName: this.tableName,
-        Key: { id },
-        ConditionExpression: 'isDeleted = :live',
-        UpdateExpression: updatedBy === undefined ? `${set} REMOVE updatedBy` : `${set}, updatedBy = :by`,
-        // DynamoDB rejects expression values the expression does not use.
-        ExpressionAttributeValues: {
-          ':live': false,
-          ':deleted': true,
-          ':ts': updatedTimestamp,
-          ...(updatedBy !== undefined && { ':by': updatedBy }),
-        },
-      }));
-      return true;
-    } catch (error) {
-      if (error?.name === 'ConditionalCheckFailedException') {
-        return false;
-      }
-      throw error;
+    const read = await this.read(id, true);
+    if (!read || read.isDeleted) {
+      return false;
     }
+    const deleted = { ...read, isDeleted: true, updatedTimestamp };
+    if (updatedBy === undefined) {
+      delete deleted.updatedBy;
+    } else {
+      deleted.updatedBy = updatedBy;
+    }
+    return this.write(deleted, read);
   };
 }
 

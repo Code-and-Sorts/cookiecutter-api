@@ -1,4 +1,4 @@
-import { CollectionReference, FieldValue, Firestore, Timestamp } from '@google-cloud/firestore';
+import { CollectionReference, FieldPath, FieldValue, Firestore, Timestamp } from '@google-cloud/firestore';
 import { BaseItemRecord } from '@models';
 import { DocumentStore, StoreFactory } from './document.store';
 
@@ -35,9 +35,18 @@ export class FirestoreStore<T extends BaseItemRecord> implements DocumentStore<T
   }
 
   write = async (item: T, read: T): Promise<boolean> => {
-    const removed = Object.keys(read).filter((key) => !Object.hasOwn(item, key));
-    const fields = { ...item, ...Object.fromEntries(removed.map((key) => [key, FieldValue.delete()])) };
-    await this.collection.doc(item.id).update(fields, this.precondition(read));
+    // Firestore interprets string keys as paths, even for literal top-level names containing dots.
+    const { id, ...fields } = item;
+    const changes: unknown[] = [];
+    for (const [key, value] of Object.entries(fields)) {
+      changes.push(new FieldPath(key), value);
+    }
+    for (const key of Object.keys(read)) {
+      if (!Object.hasOwn(item, key)) {
+        changes.push(new FieldPath(key), FieldValue.delete());
+      }
+    }
+    await this.collection.doc(id).update(new FieldPath('id'), id, ...changes, this.precondition(read));
     return true;
   };
 
