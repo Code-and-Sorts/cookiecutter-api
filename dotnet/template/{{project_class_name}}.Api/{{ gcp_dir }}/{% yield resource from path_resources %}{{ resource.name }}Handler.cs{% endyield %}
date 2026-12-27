@@ -17,38 +17,38 @@ public class {{ r }}Handler(I{{ r }}Controller controller) : IResourceHandler
     {
         var request = context.Request;
         var response = context.Response;
-        var ct = context.RequestAborted;
+        using var deadline = RequestDeadline.Start(context.RequestAborted);
 
         switch (request.Method, id)
         {
 {%- if "get_by_id" in ops %}
             case ("GET", string itemId):
-                await response.WriteJsonAsync(StatusCodes.Status200OK, await _controller.GetAsync(itemId, ct), ct);
+                await response.WriteJsonAsync(StatusCodes.Status200OK, await _controller.GetAsync(itemId, deadline.Token));
                 return;
 {%- endif %}
 {%- if "list" in ops %}
             case ("GET", null):
-                await response.WriteJsonAsync(StatusCodes.Status200OK, await _controller.GetListAsync(request.Query["limit"].ToString(), ct), ct);
+                await response.WriteJsonAsync(StatusCodes.Status200OK, await _controller.GetListAsync(request.Query["limit"].ToString(), deadline.Token));
                 return;
 {%- endif %}
 {%- if "create" in ops %}
             case ("POST", null):
-                await response.WriteJsonAsync(StatusCodes.Status201Created, await _controller.CreateAsync(request.Body, UserIds.From(request), ct), ct);
+                await response.WriteJsonAsync(StatusCodes.Status201Created, await _controller.CreateAsync(request.Body, UserIds.From(request), deadline.Token));
                 return;
 {%- endif %}
 {%- if "update" in ops %}
             case ("PATCH", string itemId):
-                await response.WriteJsonAsync(StatusCodes.Status200OK, await _controller.UpdateAsync(itemId, request.Body, UserIds.From(request), ct), ct);
+                await response.WriteJsonAsync(StatusCodes.Status200OK, await _controller.UpdateAsync(itemId, request.Body, UserIds.From(request), deadline.Token));
                 return;
 {%- endif %}
 {%- if "replace" in ops %}
             case ("PUT", string itemId):
-                await response.WriteJsonAsync(StatusCodes.Status200OK, await _controller.ReplaceAsync(itemId, request.Body, UserIds.From(request), ct), ct);
+                await response.WriteJsonAsync(StatusCodes.Status200OK, await _controller.ReplaceAsync(itemId, request.Body, UserIds.From(request), deadline.Token));
                 return;
 {%- endif %}
 {%- if "delete" in ops %}
             case ("DELETE", string itemId):
-                await response.WriteJsonAsync(StatusCodes.Status200OK, await _controller.DeleteAsync(itemId, UserIds.From(request), ct), ct);
+                await response.WriteJsonAsync(StatusCodes.Status200OK, await _controller.DeleteAsync(itemId, UserIds.From(request), deadline.Token));
                 return;
 {%- endif %}
 {%- if not resource.has_collection %}
@@ -58,11 +58,11 @@ public class {{ r }}Handler(I{{ r }}Controller controller) : IResourceHandler
             case (_, not null):
 {%- endif %}
 {%- if not (resource.has_collection and resource.has_item) %}
-                await response.WriteErrorAsync(StatusCodes.Status404NotFound, ErrorMessages.NotFound, ct);
+                await response.WriteErrorAsync(StatusCodes.Status404NotFound, ErrorMessages.NotFound);
                 return;
 {%- endif %}
             default:
-                await response.WriteErrorAsync(StatusCodes.Status405MethodNotAllowed, ErrorMessages.MethodNotAllowed, ct);
+                await response.WriteErrorAsync(StatusCodes.Status405MethodNotAllowed, ErrorMessages.MethodNotAllowed);
                 return;
         }
     }

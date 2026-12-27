@@ -34,10 +34,6 @@ public class Function : IHttpFunction
             response.OnStarting(_logs.FlushAsync);
         }
 
-        // Handlers read context.RequestAborted, so it now also ends at the deadline.
-        using var deadline = RequestDeadline.Start(ct);
-        context.RequestAborted = deadline.Token;
-
         try
         {
             var path = request.Path.Value ?? string.Empty;
@@ -49,14 +45,14 @@ public class Function : IHttpFunction
                 return;
             }
 
-            await response.WriteErrorAsync(StatusCodes.Status404NotFound, ErrorMessages.NotFound, ct);
+            await response.WriteErrorAsync(StatusCodes.Status404NotFound, ErrorMessages.NotFound);
         }
         catch (Exception ex)
         {
             var (statusCode, error) = ErrorDetector.Classify(ex, _logger, ct);
             if (!ct.IsCancellationRequested)
             {
-                await response.WriteJsonAsync(statusCode, error, ct);
+                await response.WriteJsonAsync(statusCode, error);
             }
         }
     }

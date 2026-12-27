@@ -92,17 +92,18 @@ public class FunctionTests
     }
 
     [Fact]
-    public async Task HandleAsync_GivesHandlersATokenBoundedByTheRequestDeadline()
+    public async Task HandleAsync_PreservesTheClientTokenForResponseWrites()
     {
         var httpContext = Mocks.CreateHttpContext("GET", "/things");
-        var requestAborted = httpContext.RequestAborted;
+        using var client = new System.Threading.CancellationTokenSource();
+        httpContext.RequestAborted = client.Token;
         System.Threading.CancellationToken handlerToken = default;
         _mockHandler.HandleAsync(Arg.Do<HttpContext>(context => handlerToken = context.RequestAborted), Arg.Any<string?>()).Returns(Task.CompletedTask);
 
         await _function.HandleAsync(httpContext);
 
-        Assert.True(handlerToken.CanBeCanceled);
-        Assert.NotEqual(requestAborted, handlerToken);
+        Assert.Equal(client.Token, handlerToken);
+        Assert.Equal(client.Token, httpContext.RequestAborted);
     }
 
     [Fact]

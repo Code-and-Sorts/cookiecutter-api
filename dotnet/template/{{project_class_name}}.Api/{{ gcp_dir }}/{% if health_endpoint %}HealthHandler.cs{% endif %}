@@ -12,18 +12,17 @@ public class HealthHandler : IResourceHandler
     public async Task HandleAsync(HttpContext context, string? id)
     {
         var response = context.Response;
-        var ct = context.RequestAborted;
 
         switch (context.Request.Method, id)
         {
             case ("GET", null):
-                await response.WriteJsonAsync(StatusCodes.Status200OK, new { status = "ok" }, ct);
+                await response.WriteJsonAsync(StatusCodes.Status200OK, new { status = "ok" });
                 return;
             case (_, null):
-                await response.WriteErrorAsync(StatusCodes.Status405MethodNotAllowed, ErrorMessages.MethodNotAllowed, ct);
+                await response.WriteErrorAsync(StatusCodes.Status405MethodNotAllowed, ErrorMessages.MethodNotAllowed);
                 return;
             default:
-                await response.WriteErrorAsync(StatusCodes.Status404NotFound, ErrorMessages.NotFound, ct);
+                await response.WriteErrorAsync(StatusCodes.Status404NotFound, ErrorMessages.NotFound);
                 return;
         }
     }
