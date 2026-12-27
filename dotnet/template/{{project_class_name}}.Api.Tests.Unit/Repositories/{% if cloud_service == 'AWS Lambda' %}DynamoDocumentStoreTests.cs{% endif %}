@@ -37,7 +37,7 @@ public class DynamoDocumentStoreTests
     [Fact]
     public async Task GetAsync_MapsBaseFieldsAndEntityFields()
     {
-        _mockDynamoClient.GetItemAsync(Arg.Is<GetItemRequest>(req => req.TableName == "mockTableName" && req.Key["id"].S == ItemId), Arg.Any<CancellationToken>())
+        _mockDynamoClient.GetItemAsync(Arg.Is<GetItemRequest>(req => req.TableName == "mockTableName" && req.Key["id"].S == ItemId && req.ConsistentRead == false), Arg.Any<CancellationToken>())
             .Returns(new GetItemResponse { Item = StoredItem(isDeleted: true) });
 
         var item = await _store.GetAsync(ItemId, TestContext.Current.CancellationToken);
@@ -107,6 +107,9 @@ public class DynamoDocumentStoreTests
 
         var item = await _store.UpdateAsync(ItemId, current => current.Name = "changed", TestContext.Current.CancellationToken);
 
+        await _mockDynamoClient.Received(1).GetItemAsync(
+            Arg.Is<GetItemRequest>(req => req.ConsistentRead == true),
+            Arg.Any<CancellationToken>());
         Assert.Equal("2026-01-01T00:00:00.001Z", item!.UpdatedTimestamp);
         await _mockDynamoClient.Received(1).PutItemAsync(
             Arg.Is<PutItemRequest>(req => req.ConditionExpression == "updatedTimestamp = :version AND isDeleted = :live"

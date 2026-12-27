@@ -78,7 +78,7 @@ class BaseRepository[ResponseT: BaseResponse]:
     def _not_found(self, item_id: str) -> NotFoundError:
         return NotFoundError.for_item(self.resource_name, item_id)
 
-    async def _get_stored(self, item_id: str) -> tuple[dict, _Version]:
+    async def _get_stored(self, item_id: str, *, for_write: bool = False) -> tuple[dict, _Version]:
 {%- if cloud_service == 'Azure Function App' %}
         query = "SELECT * FROM c WHERE c.id = @id AND c.isDeleted = false"
         parameters = [
@@ -105,7 +105,7 @@ class BaseRepository[ResponseT: BaseResponse]:
 {%- endif %}
 {%- if cloud_service == 'AWS Lambda' %}
         async with self._table() as table:
-            response = await table.get_item(Key={"id": item_id})
+            response = await table.get_item(Key={"id": item_id}, ConsistentRead=for_write)
         item = response.get("Item")
 
         if not item or item.get("isDeleted", False):
@@ -204,7 +204,7 @@ class BaseRepository[ResponseT: BaseResponse]:
         return self.response_model.model_validate(record)
 
     async def _update(self, item_id: str, changes: dict, user_id: str | None = None) -> ResponseT:
-        stored, version = await self._get_stored(item_id)
+        stored, version = await self._get_stored(item_id, for_write=True)
         record = {
             **{key: value for key, value in stored.items() if key != "updatedBy"},
             **changes,
@@ -216,7 +216,7 @@ class BaseRepository[ResponseT: BaseResponse]:
         return self.response_model.model_validate(record)
 
     async def _replace(self, item_id: str, fields: dict, user_id: str | None = None) -> ResponseT:
-        stored, version = await self._get_stored(item_id)
+        stored, version = await self._get_stored(item_id, for_write=True)
         now = generate_utc_timestamp()
         record = {
             "id": item_id,

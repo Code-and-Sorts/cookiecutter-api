@@ -87,7 +87,7 @@ describe('BaseRepository', () => {
         it('should return a live record', async () => {
             store.read.mockResolvedValue(stored);
             expect(await repository.getRecord(id)).toEqual(stored);
-            expect(store.read).toHaveBeenCalledWith(id);
+            expect(store.read).toHaveBeenCalledWith(id, false);
         });
 
         it('should report missing and soft-deleted records as not found', async () => {
@@ -124,6 +124,7 @@ describe('BaseRepository', () => {
         it('should merge the fields and refresh updatedTimestamp and updatedBy only', async () => {
             store.read.mockResolvedValue(stored);
             const result = await repository.updateRecord(id, { name: 'updated' }, 'editor');
+            expect(store.read).toHaveBeenCalledWith(id, true);
             expect(result).toEqual({ ...stored, name: 'updated', updatedBy: 'editor', updatedTimestamp: expect.stringMatching(isoTimestamp) });
             expect(result.updatedTimestamp).not.toEqual(stored.updatedTimestamp);
             expect(store.write).toHaveBeenCalledWith(result, stored);
@@ -156,6 +157,7 @@ describe('BaseRepository', () => {
         it('should write the fields as a live record that keeps the stored created fields', async () => {
             store.read.mockResolvedValue(stored);
             const result = await repository.replaceRecord(id, { name: 'replaced' }, 'editor');
+            expect(store.read).toHaveBeenCalledWith(id, true);
             expect(result).toEqual({
                 id,
                 name: 'replaced',

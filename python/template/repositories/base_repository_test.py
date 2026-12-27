@@ -486,7 +486,7 @@ def describe_dynamodb_storage():
             table.get_item.return_value = {"Item": dict(_stored_item)}
             result = asyncio.run(_repository(table)._get_by_id(ITEM_ID))
 
-            table.get_item.assert_awaited_once_with(Key={"id": ITEM_ID})
+            table.get_item.assert_awaited_once_with(Key={"id": ITEM_ID}, ConsistentRead=False)
             assert result == _responses[0]
 
         @pytest.mark.parametrize("response", [{}, {"Item": {**_stored_item, "isDeleted": True}}])
@@ -508,6 +508,7 @@ def describe_dynamodb_storage():
             with patch(_TIMESTAMP, return_value=_CREATED):
                 result = asyncio.run(write(ITEM_ID, {"name": "changed"}))
 
+            table.get_item.assert_awaited_once_with(Key={"id": ITEM_ID}, ConsistentRead=True)
             request = table.put_item.await_args.kwargs
             assert request["ConditionExpression"] == "updatedTimestamp = :version AND (attribute_not_exists(isDeleted) OR isDeleted = :live)"
             assert request["ExpressionAttributeValues"] == {":version": _CREATED, ":live": False}

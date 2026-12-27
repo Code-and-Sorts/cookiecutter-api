@@ -8,8 +8,12 @@ export class DynamoStore<T extends BaseItemRecord> implements DocumentStore<T> {
     private readonly tableName: string,
   ) {}
 
-  read = async (id: string): Promise<T | undefined> => {
-    const { Item } = await this.client.send(new GetCommand({ TableName: this.tableName, Key: { id } }));
+  read = async (id: string, forWrite = false): Promise<T | undefined> => {
+    const { Item } = await this.client.send(new GetCommand({
+      TableName: this.tableName,
+      Key: { id },
+      ConsistentRead: forWrite,
+    }));
     return Item as T | undefined;
   };
 

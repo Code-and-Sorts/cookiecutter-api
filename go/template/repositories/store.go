@@ -93,13 +93,13 @@ type version = string
 {%- if 'get_by_id' in all_ops %}
 
 func (s *store[T, P]) get(ctx context.Context, id string) (*T, error) {
-	item, _, err := s.read(ctx, id)
+	item, _, err := s.read(ctx, id, false)
 	return item, err
 }
 {%- endif %}
 {%- if need_get %}
 
-func (s *store[T, P]) read(ctx context.Context, id string) (*T, version, error) {
+func (s *store[T, P]) read(ctx context.Context, id string, forWrite bool) (*T, version, error) {
 	item := new(T)
 	var read version
 {%- if cloud_service == 'Azure Function App' %}
@@ -132,8 +132,9 @@ func (s *store[T, P]) read(ctx context.Context, id string) (*T, version, error) 
 		return nil, read, err
 	}
 	resp, err := s.container.Client.GetItem(ctx, &dynamodb.GetItemInput{
-		TableName: aws.String(s.container.TableName),
-		Key:       key,
+		TableName:      aws.String(s.container.TableName),
+		Key:            key,
+		ConsistentRead: aws.Bool(forWrite),
 	})
 	if err != nil {
 		return nil, read, err
@@ -330,7 +331,7 @@ func (s *store[T, P]) create(ctx context.Context, item *T, userID string) (*T, e
 {%- if 'update' in all_ops %}
 
 func (s *store[T, P]) update(ctx context.Context, id, userID string, merge func(stored *T)) (*T, error) {
-	stored, read, err := s.read(ctx, id)
+	stored, read, err := s.read(ctx, id, true)
 	if err != nil {
 		return nil, err
 	}
@@ -348,7 +349,7 @@ func (s *store[T, P]) update(ctx context.Context, id, userID string, merge func(
 
 func (s *store[T, P]) replace(ctx context.Context, replacement *T, userID string) (*T, error) {
 	base := P(replacement).Base()
-	current, read, err := s.read(ctx, base.Id)
+	current, read, err := s.read(ctx, base.Id, true)
 	if err != nil {
 		return nil, err
 	}
@@ -370,7 +371,7 @@ func (s *store[T, P]) replace(ctx context.Context, replacement *T, userID string
 {%- if 'delete' in all_ops %}
 
 func (s *store[T, P]) softDelete(ctx context.Context, id, userID string) error {
-	item, read, err := s.read(ctx, id)
+	item, read, err := s.read(ctx, id, true)
 	if err != nil {
 		return err
 	}

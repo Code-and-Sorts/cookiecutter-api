@@ -72,6 +72,7 @@ func TestListRejectsInvalidDynamoDBLimitsBeforeScanning(t *testing.T) {
 {%- if conditional %}
 
 type writeClient struct {
+	ConsistentRead            bool
 	ConditionExpression       string
 	ExpressionAttributeValues map[string]struct {
 		S    string
@@ -82,20 +83,51 @@ type writeClient struct {
 func (c *writeClient) Do(req *http.Request) (*http.Response, error) {
 	defer req.Body.Close()
 	body := `{"Item":{"id":{"S":"one"},"isDeleted":{"BOOL":false},"updatedTimestamp":{"S":"2026-01-01T00:00:00.000Z"}}}`
+	if err := json.NewDecoder(req.Body).Decode(c); err != nil {
+		return nil, err
+	}
 	if strings.HasSuffix(req.Header.Get("X-Amz-Target"), ".PutItem") {
-		if err := json.NewDecoder(req.Body).Decode(c); err != nil {
-			return nil, err
-		}
 		body = `{}`
 	}
 	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}, nil
+}
+
+func TestConsistentReadOnlyBeforeConditionalWrites(t *testing.T) {
+	client := &writeClient{}
+	db := dynamodb.New(dynamodb.Options{Region: "us-east-1", Credentials: aws.AnonymousCredentials{}, HTTPClient: client})
+	s := newStore[models.BaseEntity]("Item", Container{Client: db, TableName: "items"})
+{%- if 'get_by_id' in all_ops %}
+
+	_, getErr := s.get(t.Context(), "one")
+	require.NoError(t, getErr)
+	require.False(t, client.ConsistentRead)
+{%- endif %}
+{%- if 'update' in all_ops %}
+
+	_, updateErr := s.update(t.Context(), "one", "", func(*models.BaseEntity) {})
+	require.NoError(t, updateErr)
+	require.True(t, client.ConsistentRead)
+{%- endif %}
+{%- if 'replace' in all_ops %}
+
+	client.ConsistentRead = false
+	_, replaceErr := s.replace(t.Context(), &models.BaseEntity{Id: "one"}, "")
+	require.NoError(t, replaceErr)
+	require.True(t, client.ConsistentRead)
+{%- endif %}
+{%- if 'delete' in all_ops %}
+
+	client.ConsistentRead = false
+	require.NoError(t, s.softDelete(t.Context(), "one", ""))
+	require.True(t, client.ConsistentRead)
+{%- endif %}
 }
 
 func TestWriteRequiresTheLiveVersionItRead(t *testing.T) {
 	client := &writeClient{}
 	db := dynamodb.New(dynamodb.Options{Region: "us-east-1", Credentials: aws.AnonymousCredentials{}, HTTPClient: client})
 	s := newStore[models.BaseEntity]("Item", Container{Client: db, TableName: "items"})
-	item, read, err := s.read(t.Context(), "one")
+	item, read, err := s.read(t.Context(), "one", true)
 	require.NoError(t, err)
 	require.NoError(t, s.write(t.Context(), item, &read))
 	require.Equal(t, "updatedTimestamp = :version AND isDeleted = :live", client.ConditionExpression)

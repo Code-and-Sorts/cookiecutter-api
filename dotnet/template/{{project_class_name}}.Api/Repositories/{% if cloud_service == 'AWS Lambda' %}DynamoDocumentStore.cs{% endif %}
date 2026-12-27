@@ -14,11 +14,15 @@ using {{project_class_name}}.Api.Utils;
 
 public class DynamoDocumentStore<T>(IAmazonDynamoDB client, string tableName) : IDocumentStore<T> where T : BaseEntity, new()
 {
-    public async Task<T?> GetAsync(string id, CancellationToken ct = default)
+    public Task<T?> GetAsync(string id, CancellationToken ct = default) =>
+        ReadAsync(id, consistentRead: false, ct);
+
+    private async Task<T?> ReadAsync(string id, bool consistentRead, CancellationToken ct)
     {
         var response = await client.GetItemAsync(new GetItemRequest
         {
             TableName = tableName,
+            ConsistentRead = consistentRead,
             Key = new Dictionary<string, AttributeValue> { { "id", new AttributeValue { S = id } } },
         }, ct);
 
@@ -59,7 +63,7 @@ public class DynamoDocumentStore<T>(IAmazonDynamoDB client, string tableName) : 
 
     public async Task<T?> UpdateAsync(string id, Action<T> change, CancellationToken ct = default)
     {
-        var item = await GetAsync(id, ct);
+        var item = await ReadAsync(id, consistentRead: true, ct);
         if (item == null)
         {
             return null;

@@ -48,14 +48,14 @@ export abstract class BaseRepository<T extends BaseItemRecord> {
 
   protected updateRecord = (id: string, fields: Partial<RecordFields<T>>, userId?: string): Promise<T> =>
     this.guard(`Error upserting item with id ${id}.`, async () => {
-      const read = await this.findLive(id);
+      const read = await this.findLive(id, true);
       const { updatedBy: _previous, ...current } = read;
       return this.save({ ...current, ...fields, id, updatedTimestamp: nowIso(), ...updatedBy(userId) } as T, read);
     });
 
   protected replaceRecord = (id: string, fields: RecordFields<T>, userId?: string): Promise<T> =>
     this.guard(`Error replacing item with id ${id}.`, async () => {
-      const read = await this.findLive(id);
+      const read = await this.findLive(id, true);
       const { createdTimestamp, createdBy } = read;
       return this.save({
         ...fields,
@@ -76,8 +76,8 @@ export abstract class BaseRepository<T extends BaseItemRecord> {
       }
     });
 
-  private findLive = async (id: string): Promise<T> => {
-    const record = await this.store.read(id);
+  private findLive = async (id: string, forWrite = false): Promise<T> => {
+    const record = await this.store.read(id, forWrite);
     if (!record || record.isDeleted) {
       throw this.notFound(id);
     }

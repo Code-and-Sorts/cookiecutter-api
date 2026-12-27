@@ -26,9 +26,15 @@ describe('DynamoStore', () => {
     it('should get an item by id', async () => {
         send.mockResolvedValueOnce({ Item: record });
         expect(await store.read(id)).toEqual(record);
-        expect(input(0)).toEqual({ TableName: 'animals', Key: { id } });
+        expect(input(0)).toEqual({ TableName: 'animals', Key: { id }, ConsistentRead: false });
         send.mockResolvedValueOnce({});
         expect(await store.read(id)).toBeUndefined();
+    });
+
+    it('should read the latest version before a conditional write', async () => {
+        send.mockResolvedValueOnce({ Item: record });
+        await store.read(id, true);
+        expect(input(0).ConsistentRead).toBe(true);
     });
 
     it('should scan live items', async () => {
