@@ -100,6 +100,23 @@ public class DynamoDocumentStoreTests
     }
 
     [Fact]
+    public async Task UpdateAsync_ChecksTheLiveVersionAndAdvancesItWithinOneMillisecond()
+    {
+        _mockDynamoClient.GetItemAsync(Arg.Any<GetItemRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new GetItemResponse { Item = StoredItem() });
+
+        var item = await _store.UpdateAsync(ItemId, current => current.Name = "changed", TestContext.Current.CancellationToken);
+
+        Assert.Equal("2026-01-01T00:00:00.001Z", item!.UpdatedTimestamp);
+        await _mockDynamoClient.Received(1).PutItemAsync(
+            Arg.Is<PutItemRequest>(req => req.ConditionExpression == "updatedTimestamp = :version AND isDeleted = :live"
+                && req.ExpressionAttributeValues[":version"].S == StoredTimestamp
+                && req.ExpressionAttributeValues[":live"].BOOL == false
+                && req.Item["updatedTimestamp"].S == item.UpdatedTimestamp),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task CreateAsync_PutsTheItemWithoutUnsetFields()
     {
         var item = new {{ r }}Entity { Id = ItemId, Name = "mock", CreatedTimestamp = StoredTimestamp, UpdatedTimestamp = StoredTimestamp };
@@ -113,11 +130,11 @@ public class DynamoDocumentStoreTests
     }
 
     [Fact]
-    public async Task SaveAsync_PutsCreatedByAndUpdatedByWhenSet()
+    public async Task CreateAsync_PutsCreatedByAndUpdatedByWhenSet()
     {
         var item = new {{ r }}Entity { Id = ItemId, Name = "mock", CreatedTimestamp = StoredTimestamp, UpdatedTimestamp = StoredTimestamp, CreatedBy = "User2", UpdatedBy = "User3" };
 
-        await _store.SaveAsync(item, TestContext.Current.CancellationToken);
+        await _store.CreateAsync(item, TestContext.Current.CancellationToken);
 
         await _mockDynamoClient.Received(1).PutItemAsync(
             Arg.Is<PutItemRequest>(req => req.Item["createdBy"].S == "User2" && req.Item["updatedBy"].S == "User3"),

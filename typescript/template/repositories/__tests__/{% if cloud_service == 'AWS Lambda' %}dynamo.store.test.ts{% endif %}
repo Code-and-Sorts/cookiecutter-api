@@ -62,9 +62,16 @@ describe('DynamoStore', () => {
     it('should put the item on create and write', async () => {
         send.mockResolvedValue({});
         await store.create(record);
-        expect(await store.write(record)).toBe(true);
-        expect(input(0)).toEqual({ TableName: 'animals', Item: record });
-        expect(input(1)).toEqual({ TableName: 'animals', Item: record });
+        const changed = { ...record, name: 'changed' };
+        expect(await store.write(changed, record)).toBe(true);
+        expect(input(0)).toEqual({ TableName: 'animals', Item: record, ConditionExpression: 'attribute_not_exists(id)' });
+        expect(input(1)).toEqual({
+            TableName: 'animals',
+            Item: { ...changed, updatedTimestamp: '2024-03-24T00:00:00.001Z' },
+            ConditionExpression: 'updatedTimestamp = :version AND isDeleted = :live',
+            ExpressionAttributeValues: { ':version': record.updatedTimestamp, ':live': false },
+        });
+        expect(changed.updatedTimestamp).toBe('2024-03-24T00:00:00.001Z');
     });
 
     it('should soft delete only a live item, setting or removing updatedBy', async () => {

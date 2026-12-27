@@ -25,20 +25,26 @@ public class FirestoreDocumentStore<T>(FirestoreDb firestoreDb, string collectio
         return snapshot.Documents.Select(doc => doc.ConvertTo<T>()).ToList();
     }
 
-    public Task CreateAsync(T item, CancellationToken ct = default) => SaveAsync(item, ct);
+    public Task CreateAsync(T item, CancellationToken ct = default) =>
+        _collection.Document(item.Id).CreateAsync(item.ToDocument(), ct);
 
     public async Task<T?> UpdateAsync(string id, Action<T> change, CancellationToken ct = default)
     {
-        var item = await GetAsync(id, ct);
-        if (item != null)
+        var document = _collection.Document(id);
+        var snapshot = await document.GetSnapshotAsync(ct);
+        if (!snapshot.Exists)
         {
-            change(item);
-            await SaveAsync(item, ct);
+            return null;
         }
+
+        var item = snapshot.ConvertTo<T>();
+        change(item);
+        var fields = item.ToDocument().ToDictionary(pair => new FieldPath(pair.Key), pair => pair.Value);
+        foreach (var key in snapshot.ToDictionary().Keys)
+        {
+            fields.TryAdd(new FieldPath(key), FieldValue.Delete);
+        }
+        await document.UpdateAsync(fields, Precondition.LastUpdated(snapshot.UpdateTime!.Value), ct);
         return item;
     }
-
-    // An explicit field map, so unset createdBy/updatedBy are not stored as null.
-    public Task SaveAsync(T item, CancellationToken ct = default) =>
-        _collection.Document(item.Id).SetAsync(item.ToDocument(), cancellationToken: ct);
 }

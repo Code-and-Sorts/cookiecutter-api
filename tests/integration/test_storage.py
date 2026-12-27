@@ -4,7 +4,8 @@ import re
 
 import pytest
 
-from api import RESPONSE_FIELDS, USER_FIELDS, unique_name
+from api import RESPONSE_FIELDS, USER_FIELDS, response_of, unique_name
+from store import new_record
 
 TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$")
 REQUIRED_FIELDS = RESPONSE_FIELDS | {"isDeleted"}
@@ -64,3 +65,19 @@ def test_a_write_stores_the_new_name(api, resource, operation, make_record, stor
     assert api.send(operation, resource, record["id"], json={"name": name}).status_code == 200
     saved = stored(store, resource, record["id"])
     assert (saved["name"], saved["isDeleted"]) == (name, False)
+
+
+@pytest.mark.each_operation("update", "replace")
+def test_dynamodb_advances_the_version_even_when_the_writer_clock_is_behind(api, project, resource, operation, store):
+    if project.cloud != "aws":
+        pytest.skip("Only DynamoDB uses updatedTimestamp as the write precondition")
+    record = new_record(unique_name(resource))
+    record["updatedTimestamp"] = "2099-01-01T00:00:00.000Z"
+    store.put(resource.container, record)
+
+    response = api.send(operation, resource, record["id"])
+
+    assert response.status_code == 200, response.text
+    saved = stored(store, resource, record["id"])
+    assert saved["updatedTimestamp"] > record["updatedTimestamp"]
+    assert response.json() == response_of(saved)

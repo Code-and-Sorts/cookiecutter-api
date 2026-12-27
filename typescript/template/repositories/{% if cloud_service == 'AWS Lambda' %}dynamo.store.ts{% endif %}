@@ -32,11 +32,24 @@ export class DynamoStore<T extends BaseItemRecord> implements DocumentStore<T> {
   };
 
   create = async (item: T): Promise<void> => {
-    await this.client.send(new PutCommand({ TableName: this.tableName, Item: item }));
+    await this.client.send(new PutCommand({
+      TableName: this.tableName,
+      Item: item,
+      ConditionExpression: 'attribute_not_exists(id)',
+    }));
   };
 
-  write = async (item: T): Promise<boolean> => {
-    await this.create(item);
+  write = async (item: T, read: T): Promise<boolean> => {
+    // The timestamp doubles as the version, even for two writes in one millisecond.
+    if (item.updatedTimestamp <= read.updatedTimestamp) {
+      item.updatedTimestamp = new Date(Date.parse(read.updatedTimestamp) + 1).toISOString();
+    }
+    await this.client.send(new PutCommand({
+      TableName: this.tableName,
+      Item: item,
+      ConditionExpression: 'updatedTimestamp = :version AND isDeleted = :live',
+      ExpressionAttributeValues: { ':version': read.updatedTimestamp, ':live': false },
+    }));
     return true;
   };
 

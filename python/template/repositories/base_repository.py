@@ -6,10 +6,12 @@ from azure.cosmos.exceptions import CosmosAccessConditionFailedError, CosmosReso
 {%- endif %}
 {%- if cloud_service == 'GCP Cloud Function' %}
 from google.api_core.retry_async import AsyncRetry
-from google.cloud.firestore import DELETE_FIELD, AsyncCollectionReference, FieldFilter
+from google.cloud.firestore import DELETE_FIELD, AsyncCollectionReference, DocumentSnapshot, FieldFilter, LastUpdateOption
+from google.cloud.firestore_v1.field_path import FieldPath
 {%- endif %}
 {%- if cloud_service == 'AWS Lambda' %}
 from contextlib import asynccontextmanager
+from datetime import datetime, timedelta
 import aioboto3
 from boto3.dynamodb.conditions import Attr
 from botocore.config import Config
@@ -18,6 +20,8 @@ from botocore.exceptions import ClientError
 from typing import ClassVar, List
 from models import BaseResponse, generate_utc_timestamp
 from errors import NotFoundError
+
+type _Version = {{ "DocumentSnapshot" if cloud_service == "GCP Cloud Function" else "str" }}
 
 _CREATION_FIELDS = ("createdTimestamp", "createdBy")
 
@@ -74,7 +78,7 @@ class BaseRepository[ResponseT: BaseResponse]:
     def _not_found(self, item_id: str) -> NotFoundError:
         return NotFoundError.for_item(self.resource_name, item_id)
 
-    async def _get_stored(self, item_id: str) -> dict:
+    async def _get_stored(self, item_id: str) -> tuple[dict, _Version]:
 {%- if cloud_service == 'Azure Function App' %}
         query = "SELECT * FROM c WHERE c.id = @id AND c.isDeleted = false"
         parameters = [
@@ -84,7 +88,7 @@ class BaseRepository[ResponseT: BaseResponse]:
             query=query,
             parameters=parameters
         ):
-            return item
+            return item, item["_etag"]
 
         raise self._not_found(item_id)
 {%- endif %}
@@ -97,7 +101,7 @@ class BaseRepository[ResponseT: BaseResponse]:
         if data.get('isDeleted', False):
             raise self._not_found(item_id)
 
-        return data
+        return data, doc
 {%- endif %}
 {%- if cloud_service == 'AWS Lambda' %}
         async with self._table() as table:
@@ -107,29 +111,48 @@ class BaseRepository[ResponseT: BaseResponse]:
         if not item or item.get("isDeleted", False):
             raise self._not_found(item_id)
 
-        return item
+        return item, item["updatedTimestamp"]
 {%- endif %}
 
-    async def _write(self, record: dict, read: dict | None = None) -> None:
-        """read is the record the write was built from, so a store can refuse a write that races another."""
+    async def _write(self, record: dict, version: _Version | None = None) -> None:
+        """Only create omits the version captured by the read."""
 {%- if cloud_service == 'Azure Function App' %}
-        if read is None:
+        if version is None:
             await self.container_client.upsert_item(record)
         else:
             await self.container_client.replace_item(
-                record["id"], record, etag=read["_etag"], match_condition=MatchConditions.IfNotModified
+                record["id"], record, etag=version, match_condition=MatchConditions.IfNotModified
             )
 {%- endif %}
 {%- if cloud_service == 'GCP Cloud Function' %}
-        await self.collection.document(record["id"]).set(record, **FIRESTORE_CALL_OPTIONS)
+        ref = self.collection.document(record["id"])
+        if version is None:
+            await ref.create(record, **FIRESTORE_CALL_OPTIONS)
+            return
+        fields = {FieldPath(key).to_api_repr(): value for key, value in record.items()}
+        for key in version.to_dict().keys() - record.keys():
+            fields[FieldPath(key).to_api_repr()] = DELETE_FIELD
+        await ref.update(fields, option=LastUpdateOption(version.update_time), **FIRESTORE_CALL_OPTIONS)
 {%- endif %}
 {%- if cloud_service == 'AWS Lambda' %}
         async with self._table() as table:
-            await table.put_item(Item=record)
+            if version is None:
+                await table.put_item(Item=record, ConditionExpression="attribute_not_exists(id)")
+                return
+            # The timestamp doubles as the version, even for two writes in one millisecond.
+            if record["updatedTimestamp"] <= version:
+                next_time = datetime.fromisoformat(version) + timedelta(milliseconds=1)
+                record["updatedTimestamp"] = next_time.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+            await table.put_item(
+                Item=record,
+                ConditionExpression="updatedTimestamp = :version AND (attribute_not_exists(isDeleted) OR isDeleted = :live)",
+                ExpressionAttributeValues={":version": version, ":live": False},
+            )
 {%- endif %}
 
     async def _get_by_id(self, item_id: str) -> ResponseT:
-        return self.response_model.model_validate(await self._get_stored(item_id))
+        stored, _ = await self._get_stored(item_id)
+        return self.response_model.model_validate(stored)
 
     async def _get_list(self, limit: int) -> List[ResponseT]:
         limit = int(limit)
@@ -181,20 +204,19 @@ class BaseRepository[ResponseT: BaseResponse]:
         return self.response_model.model_validate(record)
 
     async def _update(self, item_id: str, changes: dict, user_id: str | None = None) -> ResponseT:
-        stored = await self._get_stored(item_id)
-        stored.pop("updatedBy", None)
+        stored, version = await self._get_stored(item_id)
         record = {
-            **stored,
+            **{key: value for key, value in stored.items() if key != "updatedBy"},
             **changes,
             "id": item_id,
             "updatedTimestamp": generate_utc_timestamp(),
             **_user_fields(user_id, "updatedBy"),
         }
-        await self._write(record, stored)
+        await self._write(record, version)
         return self.response_model.model_validate(record)
 
     async def _replace(self, item_id: str, fields: dict, user_id: str | None = None) -> ResponseT:
-        stored = await self._get_stored(item_id)
+        stored, version = await self._get_stored(item_id)
         now = generate_utc_timestamp()
         record = {
             "id": item_id,
@@ -205,7 +227,7 @@ class BaseRepository[ResponseT: BaseResponse]:
             "updatedTimestamp": now,
             **_user_fields(user_id, "updatedBy"),
         }
-        await self._write(record, stored)
+        await self._write(record, version)
         return self.response_model.model_validate(record)
 
     async def _delete(self, item_id: str, user_id: str | None = None) -> None:
@@ -244,6 +266,7 @@ class BaseRepository[ResponseT: BaseResponse]:
 
         await doc_ref.update(
             {'isDeleted': True, 'updatedTimestamp': generate_utc_timestamp(), 'updatedBy': user_id or DELETE_FIELD},
+            option=LastUpdateOption(doc.update_time),
             **FIRESTORE_CALL_OPTIONS
         )
 {%- endif %}

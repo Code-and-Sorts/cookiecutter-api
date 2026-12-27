@@ -14,6 +14,11 @@ import (
 {%- elif cloud_service == 'AWS Lambda' and 'list' in all_ops %}
 	"errors"
 	"math"
+{%- elif cloud_service == 'GCP Cloud Function' and need_write %}
+	"errors"
+{%- endif %}
+{%- if (cloud_service == 'GCP Cloud Function' and (need_get or need_write)) or (cloud_service == 'AWS Lambda' and need_write) %}
+	"time"
 {%- endif %}
 {% if cloud_service == 'Azure Function App' %}
 {%- if need_get or need_write %}
@@ -36,7 +41,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/expression"
 {%- endif %}
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
-{%- if 'list' in all_ops %}
+{%- if 'list' in all_ops or need_write %}
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 {%- endif %}
 {%- endif %}
@@ -48,7 +53,10 @@ import (
 type Container = *azcosmos.ContainerClient
 {%- elif cloud_service == 'GCP Cloud Function' %}
 
-type Container = *firestore.CollectionRef
+type Container struct {
+	*firestore.CollectionRef
+	Client *firestore.Client
+}
 {%- elif cloud_service == 'AWS Lambda' %}
 
 type Container struct {
@@ -74,9 +82,12 @@ func newStore[T any, P record[T]](resource string, container Container) *store[T
 {%- if cloud_service == 'Azure Function App' %}
 
 type version = azcore.ETag
+{%- elif cloud_service == 'GCP Cloud Function' %}
+
+type version = time.Time
 {%- else %}
 
-type version = struct{}
+type version = string
 {%- endif %}
 {%- endif %}
 {%- if 'get_by_id' in all_ops %}
@@ -111,6 +122,7 @@ func (s *store[T, P]) read(ctx context.Context, id string) (*T, version, error) 
 	if err != nil {
 		return nil, read, err
 	}
+	read = doc.UpdateTime
 	if err := doc.DataTo(item); err != nil {
 		return nil, read, err
 	}
@@ -132,6 +144,7 @@ func (s *store[T, P]) read(ctx context.Context, id string) (*T, version, error) 
 	if err := attributevalue.UnmarshalMap(resp.Item, item); err != nil {
 		return nil, read, err
 	}
+	read = P(item).Base().UpdatedTimestamp
 {%- endif %}
 
 	if P(item).Base().IsDeleted {
@@ -163,17 +176,35 @@ func (s *store[T, P]) write(ctx context.Context, item *T, read *version) error {
 
 func (s *store[T, P]) write(ctx context.Context, item *T, read *version) error {
 	doc := s.container.Doc(P(item).Base().Id)
-	var err error
 	if read == nil {
-		_, err = doc.Create(ctx, item)
-	} else {
-		_, err = doc.Set(ctx, item)
+		_, err := doc.Create(ctx, item)
+		return err
 	}
-	return err
+
+	// Set has no update-time precondition, so check the original snapshot inside the transaction.
+	return s.container.Client.RunTransaction(ctx, func(_ context.Context, tx *firestore.Transaction) error {
+		current, err := tx.Get(doc)
+		if err != nil {
+			return err
+		}
+		if !current.UpdateTime.Equal(*read) {
+			return errors.New("document changed since it was read")
+		}
+		return tx.Set(doc, item)
+	}, firestore.MaxAttempts(1))
 }
 {%- elif cloud_service == 'AWS Lambda' %}
 
 func (s *store[T, P]) write(ctx context.Context, item *T, read *version) error {
+	// The timestamp doubles as the version, even for two writes in one millisecond.
+	base := P(item).Base()
+	if read != nil && base.UpdatedTimestamp <= *read {
+		previous, err := time.Parse(models.TimestampLayout, *read)
+		if err != nil {
+			return err
+		}
+		base.UpdatedTimestamp = previous.Add(time.Millisecond).Format(models.TimestampLayout)
+	}
 	av, err := attributevalue.MarshalMap(item)
 	if err != nil {
 		return err
@@ -185,6 +216,12 @@ func (s *store[T, P]) write(ctx context.Context, item *T, read *version) error {
 	}
 	if read == nil {
 		input.ConditionExpression = aws.String("attribute_not_exists(id)")
+	} else {
+		input.ConditionExpression = aws.String("updatedTimestamp = :version AND isDeleted = :live")
+		input.ExpressionAttributeValues = map[string]types.AttributeValue{
+			":version": &types.AttributeValueMemberS{Value: *read},
+			":live":    &types.AttributeValueMemberBOOL{Value: false},
+		}
 	}
 	_, err = s.container.Client.PutItem(ctx, input)
 	return err
