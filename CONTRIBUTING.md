@@ -52,14 +52,17 @@ Before you submit a pull request, check that it meets these guidelines:
 
 ## CodeQL scans
 
-The [CodeQL workflow](.github/workflows/codeql.yaml) requires GitHub's advanced setup.
-When enabling it, switch off default setup in the repository's Code Security settings
-so GitHub accepts the workflow's uploads. Run the workflow on `main` and check that
-all four repository scans and all three Go scans report results.
+The [CodeQL workflow](.github/workflows/codeql.yaml) uses GitHub's advanced setup.
+Keep default setup disabled so GitHub accepts the workflow's uploads. Expect 13 scans
+per run, one for GitHub Actions and one for each language and cloud combination.
+CodeQL traces the Go and C# builds and reads the rendered Python and TypeScript
+source directly. The Azure Python and TypeScript jobs also cover repository scripts
+and tests so they run through CodeQL once per language.
 
-Go alerts point to generated files. Download the matching `codeql-go-<cloud>` artifact
-from the workflow run within seven days to see the exact source. To reproduce it later,
-render the same commit with the `edge` fixture and the cloud named in the job.
+For alerts in generated files, download the matching `codeql-<language>-<cloud>`
+artifact within seven days. Artifact names use the Copier language (`dotnet`, `go`,
+`python` or `typescript`). To reproduce the source later, render the same commit
+with the `edge` fixture and the cloud named in the job.
 
 ## Add a New Test
 
