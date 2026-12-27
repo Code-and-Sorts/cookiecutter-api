@@ -86,6 +86,9 @@ public class DynamoDocumentStoreTests
 
         Assert.Equal(new[] { "first", "second" }, items.Select(item => item.Name).ToArray());
         await _mockDynamoClient.Received(2).ScanAsync(Arg.Any<ScanRequest>(), Arg.Any<CancellationToken>());
+        await _mockDynamoClient.Received(1).ScanAsync(
+            Arg.Is<ScanRequest>(req => req.Limit == 4 && req.ExclusiveStartKey == lastKey),
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]

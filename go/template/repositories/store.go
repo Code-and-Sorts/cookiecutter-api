@@ -236,7 +236,7 @@ func (s *store[T, P]) list(ctx context.Context, limit int) ([]T, error) {
 	if limit < 1 || limit > math.MaxInt32 {
 		return nil, errors.New("DynamoDB scan limit must be a positive int32")
 	}
-	scanLimit := int32(limit)
+	remaining := int32(limit)
 
 	filter := expression.Equal(expression.Name("isDeleted"), expression.Value(false))
 	expr, err := expression.NewBuilder().WithFilter(filter).Build()
@@ -252,7 +252,7 @@ func (s *store[T, P]) list(ctx context.Context, limit int) ([]T, error) {
 			ExpressionAttributeNames:  expr.Names(),
 			ExpressionAttributeValues: expr.Values(),
 			ExclusiveStartKey:         lastKey,
-			Limit:                     aws.Int32(scanLimit),
+			Limit:                     aws.Int32(remaining),
 		})
 		if err != nil {
 			return nil, err
@@ -264,9 +264,10 @@ func (s *store[T, P]) list(ctx context.Context, limit int) ([]T, error) {
 				return nil, err
 			}
 			results = append(results, item)
+			remaining--
 		}
 
-		if resp.LastEvaluatedKey == nil || len(results) >= limit {
+		if len(resp.LastEvaluatedKey) == 0 || remaining <= 0 {
 			break
 		}
 		lastKey = resp.LastEvaluatedKey

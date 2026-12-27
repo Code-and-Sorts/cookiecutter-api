@@ -22,7 +22,7 @@ export class DynamoStore<T extends BaseItemRecord> implements DocumentStore<T> {
         TableName: this.tableName,
         FilterExpression: 'isDeleted = :val',
         ExpressionAttributeValues: { ':val': false },
-        Limit: limit,
+        Limit: limit - items.length,
         ExclusiveStartKey: startKey,
       }));
       items.push(...((Items || []) as T[]));

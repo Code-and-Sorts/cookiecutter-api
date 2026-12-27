@@ -49,7 +49,8 @@ describe('DynamoStore', () => {
             .mockResolvedValueOnce({ Items: [other] });
         expect(await store.query(5)).toEqual([record, other]);
         expect(send).toHaveBeenCalledTimes(3);
-        expect(input(1).ExclusiveStartKey).toEqual({ id: 'a' });
+        expect(input(1)).toMatchObject({ ExclusiveStartKey: { id: 'a' }, Limit: 5 });
+        expect(input(2)).toMatchObject({ ExclusiveStartKey: { id: 'b' }, Limit: 4 });
     });
 
     it('should stop scanning once the limit is reached', async () => {

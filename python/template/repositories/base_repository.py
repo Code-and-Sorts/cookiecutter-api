@@ -156,10 +156,10 @@ class BaseRepository[ResponseT: BaseResponse]:
             response = await table.scan(FilterExpression=filter_exp, Limit=limit)
             items.extend(response.get("Items", []))
 
-            while "LastEvaluatedKey" in response and len(items) < limit:
+            while response.get("LastEvaluatedKey") and len(items) < limit:
                 response = await table.scan(
                     FilterExpression=filter_exp,
-                    Limit=limit,
+                    Limit=limit - len(items),
                     ExclusiveStartKey=response["LastEvaluatedKey"]
                 )
                 items.extend(response.get("Items", []))

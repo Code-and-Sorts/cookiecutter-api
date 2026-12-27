@@ -3,14 +3,53 @@ package repositories
 {%- if 'list' in all_ops %}
 
 import (
+	"encoding/json"
+	"io"
 	"math"
+	"net/http"
 	"strconv"
+	"strings"
 	"testing"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/stretchr/testify/require"
 
 	"{{project_endpoint}}/models"
 )
+
+type scanClient struct {
+	limits []int
+}
+
+func (c *scanClient) Do(req *http.Request) (*http.Response, error) {
+	defer req.Body.Close()
+	var input struct{ Limit int }
+	if err := json.NewDecoder(req.Body).Decode(&input); err != nil {
+		return nil, err
+	}
+	c.limits = append(c.limits, input.Limit)
+	body := `{"Items":[{"id":{"S":"second"}}]}`
+	switch len(c.limits) {
+	case 1:
+		body = `{"Items":[{"id":{"S":"first"}}],"LastEvaluatedKey":{"id":{"S":"first"}}}`
+	case 2:
+		body = `{"Items":[],"LastEvaluatedKey":{"id":{"S":"deleted"}}}`
+	}
+	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}, nil
+}
+
+func TestListScansOnlyRemainingItemsAcrossFilteredPages(t *testing.T) {
+	client := &scanClient{}
+	db := dynamodb.New(dynamodb.Options{Region: "us-east-1", Credentials: aws.AnonymousCredentials{}, HTTPClient: client})
+	s := newStore[models.BaseEntity]("Item", Container{Client: db, TableName: "items"})
+	items, err := s.list(t.Context(), 2)
+	require.NoError(t, err)
+	require.Equal(t, []int{2, 1, 1}, client.limits)
+	require.Len(t, items, 2)
+	require.Equal(t, "first", items[0].Id)
+	require.Equal(t, "second", items[1].Id)
+}
 
 func TestListRejectsInvalidDynamoDBLimitsBeforeScanning(t *testing.T) {
 	s := newStore[models.BaseEntity]("Item", Container{})
