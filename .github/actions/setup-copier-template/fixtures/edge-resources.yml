@@ -13,9 +13,9 @@ resources:
     endpoint: "hippos"
     container: "zoo-records"
     operations: ["list"]
-  - name: "Owl"
-    endpoint: "owls"
-    container: "birds"
+  - name: "Telemetry"
+    endpoint: "telemetry"
+    container: "events"
     operations: ["delete"]
   - name: "Lynx"
     endpoint: "lynxes"

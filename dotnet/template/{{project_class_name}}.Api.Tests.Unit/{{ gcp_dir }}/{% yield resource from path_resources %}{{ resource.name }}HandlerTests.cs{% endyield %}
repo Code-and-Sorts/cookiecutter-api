@@ -75,7 +75,10 @@ public class {{ r }}HandlerTests
     public async Task HandleAsync_Get{{ r }}List_ReturnsItemsAndPassesLimit()
     {
         var httpContext = Mocks.CreateHttpContext("GET", "/{{ resource.endpoint }}", query: "?limit=2");
-        _mock{{ r }}Controller.GetListAsync("2", Arg.Any<CancellationToken>())
+        using var client = new CancellationTokenSource();
+        httpContext.RequestAborted = client.Token;
+        CancellationToken database = default;
+        _mock{{ r }}Controller.GetListAsync("2", Arg.Do<CancellationToken>(token => database = token))
             .Returns(new List<{{ r }}Dto>
             {
                 Mocks.WithAuditFields(new {{ r }}Dto { Id = ItemId, Name = "mock{{ r }}1" }),
@@ -84,6 +87,9 @@ public class {{ r }}HandlerTests
 
         await _handler.HandleAsync(httpContext, null);
 
+        Assert.True(database.CanBeCanceled);
+        Assert.NotEqual(client.Token, database);
+        Assert.Equal(client.Token, httpContext.RequestAborted);
         Assert.Equal(200, httpContext.Response.StatusCode);
         Assert.Equal($"[{{ '{{' }}\"id\":\"{ItemId}\",\"name\":\"mock{{ r }}1\",{Mocks.AuditJson()}{{ '}}' }},"
             + $"{{ '{{' }}\"id\":\"5615ff05-3032-4459-88ad-b6a4c3e51ca0\",\"name\":\"mock{{ r }}2\",{Mocks.AuditJson(userId: null)}{{ '}}' }}]", Mocks.ReadResponseBody(httpContext));

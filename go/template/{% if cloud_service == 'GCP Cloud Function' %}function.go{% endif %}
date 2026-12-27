@@ -4,7 +4,6 @@ package function
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"net/http"
 	"os"
 
@@ -19,13 +18,15 @@ import (
 )
 
 func init() {
-	slog.SetDefault(utils.NewLogger())
-	functions.HTTP("api", newAPI().ServeHTTP)
+	logs, err := utils.SetupLogging(context.Background())
+	utils.ExitOnError("Failed to set up logging", err)
+	utils.ShutdownOnSignal(logs)
+	functions.HTTP("api", utils.FlushLogsAfter(logs, newAPI()).ServeHTTP)
 }
 
 func newAPI() http.Handler {
 	validator, err := services.NewSchemaValidator(controllers.RequestSchemas())
-	exitOnError("Failed to initialize schema validator", err)
+	utils.ExitOnError("Failed to initialize schema validator", err)
 	client := newFirestoreClient()
 
 	router := handlers.NewRouter()
@@ -47,18 +48,11 @@ func newAPI() http.Handler {
 func newFirestoreClient() *firestore.Client {
 	projectID := os.Getenv("GCP_PROJECT_ID")
 	if projectID == "" {
-		exitOnError("Missing settings", errors.New("GCP_PROJECT_ID is required"))
+		utils.ExitOnError("Missing settings", errors.New("GCP_PROJECT_ID is required"))
 	}
 	databaseName := utils.Getenv("FIRESTORE_DATABASE", firestore.DefaultDatabaseID)
 
 	client, err := firestore.NewClientWithDatabase(context.Background(), projectID, databaseName)
-	exitOnError("Failed to create Firestore client", err)
+	utils.ExitOnError("Failed to create Firestore client", err)
 	return client
-}
-
-func exitOnError(message string, err error) {
-	if err != nil {
-		slog.Error(message, "error", err)
-		os.Exit(1)
-	}
 }
