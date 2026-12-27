@@ -37,7 +37,7 @@ public class DynamoDocumentStoreTests
     [Fact]
     public async Task GetAsync_MapsBaseFieldsAndEntityFields()
     {
-        _mockDynamoClient.GetItemAsync(Arg.Is<GetItemRequest>(req => req.TableName == "mockTableName" && req.Key["id"].S == ItemId), Arg.Any<CancellationToken>())
+        _mockDynamoClient.GetItemAsync(Arg.Is<GetItemRequest>(req => req.TableName == "mockTableName" && req.Key["id"].S == ItemId && req.ConsistentRead == false), Arg.Any<CancellationToken>())
             .Returns(new GetItemResponse { Item = StoredItem(isDeleted: true) });
 
         var item = await _store.GetAsync(ItemId, TestContext.Current.CancellationToken);
@@ -86,6 +86,9 @@ public class DynamoDocumentStoreTests
 
         Assert.Equal(new[] { "first", "second" }, items.Select(item => item.Name).ToArray());
         await _mockDynamoClient.Received(2).ScanAsync(Arg.Any<ScanRequest>(), Arg.Any<CancellationToken>());
+        await _mockDynamoClient.Received(1).ScanAsync(
+            Arg.Is<ScanRequest>(req => req.Limit == 4 && req.ExclusiveStartKey == lastKey),
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -94,6 +97,26 @@ public class DynamoDocumentStoreTests
         _mockDynamoClient.ScanAsync(Arg.Any<ScanRequest>(), Arg.Any<CancellationToken>()).Returns(new ScanResponse());
 
         Assert.Empty(await _store.GetLiveListAsync(100, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task UpdateAsync_ChecksTheLiveVersionAndAdvancesItWithinOneMillisecond()
+    {
+        _mockDynamoClient.GetItemAsync(Arg.Any<GetItemRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new GetItemResponse { Item = StoredItem() });
+
+        var item = await _store.UpdateAsync(ItemId, current => current.Name = "changed", TestContext.Current.CancellationToken);
+
+        await _mockDynamoClient.Received(1).GetItemAsync(
+            Arg.Is<GetItemRequest>(req => req.ConsistentRead == true),
+            Arg.Any<CancellationToken>());
+        Assert.Equal("2026-01-01T00:00:00.001Z", item!.UpdatedTimestamp);
+        await _mockDynamoClient.Received(1).PutItemAsync(
+            Arg.Is<PutItemRequest>(req => req.ConditionExpression == "updatedTimestamp = :version AND isDeleted = :live"
+                && req.ExpressionAttributeValues[":version"].S == StoredTimestamp
+                && req.ExpressionAttributeValues[":live"].BOOL == false
+                && req.Item["updatedTimestamp"].S == item.UpdatedTimestamp),
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -110,11 +133,11 @@ public class DynamoDocumentStoreTests
     }
 
     [Fact]
-    public async Task SaveAsync_PutsCreatedByAndUpdatedByWhenSet()
+    public async Task CreateAsync_PutsCreatedByAndUpdatedByWhenSet()
     {
         var item = new {{ r }}Entity { Id = ItemId, Name = "mock", CreatedTimestamp = StoredTimestamp, UpdatedTimestamp = StoredTimestamp, CreatedBy = "User2", UpdatedBy = "User3" };
 
-        await _store.SaveAsync(item, TestContext.Current.CancellationToken);
+        await _store.CreateAsync(item, TestContext.Current.CancellationToken);
 
         await _mockDynamoClient.Received(1).PutItemAsync(
             Arg.Is<PutItemRequest>(req => req.Item["createdBy"].S == "User2" && req.Item["updatedBy"].S == "User3"),

@@ -1,0 +1,115 @@
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "23 5 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  analyze-actions:
+    name: Analyze actions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: actions
+          build-mode: none
+
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:actions
+
+  analyze-project:
+    name: Analyze ${{ matrix.project.codeql }} / ${{ matrix.cloud.slug }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        project:
+          - { template: go, codeql: go, build: manual }
+          - { template: dotnet, codeql: csharp, build: manual }
+          - { template: python, codeql: python, build: none }
+          - { template: typescript, codeql: javascript-typescript, build: none }
+        cloud:
+          - name: Azure Function App
+            slug: azure
+          - name: AWS Lambda
+            slug: aws
+          - name: GCP Cloud Function
+            slug: gcp
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Render project
+        uses: ./.github/actions/setup-copier-template
+        with:
+          template-language: ${{ matrix.project.template }}
+          template-cloud-service: ${{ matrix.cloud.name }}
+          resources-fixture: edge
+
+      # Alerts reference rendered files, so keep the source before builds add generated files.
+      - name: Save rendered source
+        uses: actions/upload-artifact@v7
+        with:
+          name: codeql-${{ matrix.project.template }}-${{ matrix.cloud.slug }}
+          path: |
+            KittenClaws/**/*.go
+            KittenClaws/**/*.cs
+            KittenClaws/**/*.py
+            KittenClaws/**/*.ts
+            KittenClaws/**/*.js
+            KittenClaws/**/*.mjs
+          if-no-files-found: error
+          retention-days: 7
+
+      - uses: ./.github/actions/setup-runtime
+        if: matrix.project.build == 'manual'
+        with:
+          language: ${{ matrix.project.template }}
+          cloud-service: ${{ matrix.cloud.name }}
+
+      - name: Install dependencies
+        if: matrix.project.build == 'manual'
+        working-directory: KittenClaws
+        run: make install
+
+      - uses: github/codeql-action/init@v4
+        if: matrix.project.build == 'manual'
+        with:
+          languages: ${{ matrix.project.codeql }}
+          build-mode: manual
+          source-root: KittenClaws
+
+      # Include repository scripts and tests once per language, without scanning raw Copier templates.
+      - uses: github/codeql-action/init@v4
+        if: matrix.project.build == 'none'
+        with:
+          languages: ${{ matrix.project.codeql }}
+          build-mode: none
+          config: |
+            paths: ${{ matrix.cloud.slug == 'azure' && '[KittenClaws, .github/scripts, tests, .claude/skills]' || '[KittenClaws]' }}
+
+      # CodeQL traces *_test.go files only when the manual build uses go test.
+      - name: Compile Go packages and tests
+        if: matrix.project.template == 'go'
+        working-directory: KittenClaws
+        run: go test -c -o /dev/null ./...
+
+      - name: Build .NET solution
+        if: matrix.project.template == 'dotnet'
+        working-directory: KittenClaws
+        run: make build
+
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:${{ matrix.project.codeql }}/cloud:${{ matrix.cloud.slug }}

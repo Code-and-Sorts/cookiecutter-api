@@ -1,7 +1,6 @@
 import 'reflect-metadata';
 import { Container } from 'inversify';
 {% if cloud_service == 'Azure Function App' -%}
-import { Agent } from 'node:https';
 import { CosmosClient, CosmosClientOptions } from '@azure/cosmos';
 import { DefaultAzureCredential } from '@azure/identity';
 {%- endif %}
@@ -60,8 +59,6 @@ export const cosmosClientOptions = (settings: CosmosSettings): CosmosClientOptio
   return {
     ...options,
     connectionPolicy: { ...cosmosConnectionPolicy, enableEndpointDiscovery: false },
-    // Only an emulator serving HTTPS gets here; its certificate is self-signed.
-    ...(settings.COSMOS_DB_URL.toLowerCase().startsWith('https:') && { agent: new Agent({ rejectUnauthorized: false }) }),
   };
 };
 

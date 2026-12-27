@@ -35,7 +35,8 @@ def describe_{{ r | to_snake }}_repository():
 
     def test_get_by_id_returns_{{ r | to_snake }}_response():
         repository = _repository()
-        repository._get_stored = AsyncMock(return_value={"id": ITEM_ID, "name": "mockName1", "isDeleted": False, **TIMESTAMPS})
+        stored = {"id": ITEM_ID, "name": "mockName1", "isDeleted": False, **TIMESTAMPS}
+        repository._get_stored = AsyncMock(return_value=(stored, "version-1"))
 
         result = asyncio.run(repository.get_by_id(ITEM_ID))
 

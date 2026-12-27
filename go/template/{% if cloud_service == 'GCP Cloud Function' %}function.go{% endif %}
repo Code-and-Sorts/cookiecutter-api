@@ -37,7 +37,7 @@ func newAPI() http.Handler {
 {%- for resource in path_resources %}
 	{
 		collection := client.Collection(utils.Getenv("FIRESTORE_COLLECTION_{{ resource.env_key }}", "{{ resource.container }}"))
-		repository := repositories.New{{ resource.name }}Repository(collection)
+		repository := repositories.New{{ resource.name }}Repository(repositories.Container{CollectionRef: collection, Client: client})
 		controller := controllers.New{{ resource.name }}Controller(services.New{{ resource.name }}Service(repository), validator)
 		handlers.Register{{ resource.name }}Routes(router, controller)
 	}

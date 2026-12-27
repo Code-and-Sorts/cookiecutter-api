@@ -6,11 +6,11 @@
   </h1>
 </div>
 
-![](https://img.shields.io/github/actions/workflow/status/Code-and-Sorts/cookiecutter-api/build-python-pipeline.yaml?branch=main&label=Python-Build&style=for-the-badge)
-![](https://img.shields.io/github/actions/workflow/status/Code-and-Sorts/cookiecutter-api/build-typescript-pipeline.yaml?branch=main&label=Typescript-Build&style=for-the-badge)
-![](https://img.shields.io/github/actions/workflow/status/Code-and-Sorts/cookiecutter-api/build-dotnet-pipeline.yaml?branch=main&label=Dotnet-Build&style=for-the-badge)
-![](https://img.shields.io/github/actions/workflow/status/Code-and-Sorts/cookiecutter-api/build-go-pipeline.yaml?branch=main&label=Go-Build&style=for-the-badge)
-![](https://img.shields.io/github/actions/workflow/status/Code-and-Sorts/cookiecutter-api/integration-tests.yaml?branch=main&label=Integration-Tests&style=for-the-badge)
+[![Python build](https://github.com/Code-and-Sorts/cookiecutter-api/actions/workflows/build-python-pipeline.yaml/badge.svg?branch=main)](https://github.com/Code-and-Sorts/cookiecutter-api/actions/workflows/build-python-pipeline.yaml)
+[![TypeScript build](https://github.com/Code-and-Sorts/cookiecutter-api/actions/workflows/build-typescript-pipeline.yaml/badge.svg?branch=main)](https://github.com/Code-and-Sorts/cookiecutter-api/actions/workflows/build-typescript-pipeline.yaml)
+[![.NET build](https://github.com/Code-and-Sorts/cookiecutter-api/actions/workflows/build-dotnet-pipeline.yaml/badge.svg?branch=main)](https://github.com/Code-and-Sorts/cookiecutter-api/actions/workflows/build-dotnet-pipeline.yaml)
+[![Go build](https://github.com/Code-and-Sorts/cookiecutter-api/actions/workflows/build-go-pipeline.yaml/badge.svg?branch=main)](https://github.com/Code-and-Sorts/cookiecutter-api/actions/workflows/build-go-pipeline.yaml)
+[![Integration tests](https://github.com/Code-and-Sorts/cookiecutter-api/actions/workflows/integration-tests.yaml/badge.svg?branch=main)](https://github.com/Code-and-Sorts/cookiecutter-api/actions/workflows/integration-tests.yaml)
 
 [![](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](./LICENSE)
 

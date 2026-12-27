@@ -195,10 +195,10 @@ Per language: the bootstrap, the `run-emulator` recipe or TypeScript package scr
 - Make targets `emulator-up`, `emulator-seed`, `emulator-down`, `emulator-logs`, `run-emulator`
   (Python, Go, .NET, from `shared/_Makefile.emulator`); package scripts `emulator:up`, `emulator:seed`, `emulator:down`,
   `emulator:logs`, `start:emulator` (TypeScript, through dotenv's `DOTENV_CONFIG_PATH`).
-- Clients switch only on emulator settings, so production paths are unchanged: a Cosmos flag
-  (`Cosmos_Db_Emulator`, `COSMOS_DB_EMULATOR`, `CosmosDbEmulator`) turns off endpoint discovery
-  (.NET: Gateway mode + `LimitToEndpoint`) and skips certificate checks only for an `https://`
-  endpoint; DynamoDB and Firestore rely on the SDKs reading `AWS_ENDPOINT_URL_DYNAMODB` and
+- The Cosmos emulator flag guards bootstrap in all languages and disables endpoint discovery
+  except in Go (.NET uses Gateway mode + `LimitToEndpoint`). Go and TypeScript always validate
+  HTTPS certificates. Python and .NET skip validation only for the HTTPS emulator.
+  DynamoDB and Firestore rely on the SDKs reading `AWS_ENDPOINT_URL_DYNAMODB` and
   `FIRESTORE_EMULATOR_HOST` (.NET Firestore needs `EmulatorDetection.EmulatorOrProduction`). SAM
   templates declare `AWS_ENDPOINT_URL_DYNAMODB` behind the `DynamoDbEndpoint` parameter so
   deployed stacks omit it; `sam local` passes it empty otherwise, which .NET must ignore.

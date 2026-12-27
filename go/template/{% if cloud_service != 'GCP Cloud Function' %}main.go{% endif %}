@@ -10,9 +10,6 @@ import (
 	"net/http"
 {%- endif %}
 	"os"
-{%- if cloud_service == 'Azure Function App' %}
-	"strconv"
-{%- endif %}
 {% if cloud_service == 'Azure Function App' %}
 	"github.com/Azure/azure-sdk-for-go/sdk/data/azcosmos"
 {%- else %}
@@ -66,10 +63,7 @@ func newCosmosClient() (*azcosmos.Client, string) {
 		exitOnError("Missing settings", errors.New("CosmosDbEndpoint and CosmosDbDatabaseName are required"))
 	}
 
-	emulator, err := strconv.ParseBool(utils.Getenv("CosmosDbEmulator", "false"))
-	exitOnError("CosmosDbEmulator must be true or false", err)
-
-	client, err := repositories.NewCosmosClient(endpoint, os.Getenv("CosmosDbKey"), repositories.CosmosClientOptions(endpoint, emulator))
+	client, err := repositories.NewCosmosClient(endpoint, os.Getenv("CosmosDbKey"), repositories.CosmosClientOptions())
 	exitOnError("Failed to create Cosmos DB client", err)
 
 	return client, databaseName
