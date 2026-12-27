@@ -11,7 +11,7 @@ from azure.cosmos.exceptions import (
 )
 {%- endif %}
 {%- if cloud_service == 'GCP Cloud Function' %}
-from google.cloud.firestore import DELETE_FIELD, FieldFilter
+from google.cloud.firestore import DELETE_FIELD, FieldFilter, LastUpdateOption
 {%- endif %}
 {%- if cloud_service == 'AWS Lambda' %}
 from botocore.exceptions import ClientError
@@ -95,7 +95,7 @@ def _offline_repository(stored=None):
     if stored is None:
         repository._get_stored = AsyncMock(side_effect=NotFoundError("Item with id x was not found."))
     else:
-        repository._get_stored = AsyncMock(return_value=dict(stored))
+        repository._get_stored = AsyncMock(return_value=(dict(stored), "version-1"))
     repository._write = AsyncMock()
     return repository
 
@@ -157,7 +157,7 @@ def describe_base_repository_records():
                 "updatedTimestamp": _NOW,
                 "updatedBy": "editor",
             }
-            assert repository._write.call_args.args[1] is repository._get_stored.return_value
+            assert repository._write.call_args.args[1] == "version-1"
             assert result.model_dump() == {
                 "id": ITEM_ID,
                 "name": "mockName1-Update",
@@ -196,7 +196,7 @@ def describe_base_repository_records():
                 "updatedTimestamp": _NOW,
                 "updatedBy": "editor",
             }
-            assert repository._write.call_args.args[1] is repository._get_stored.return_value
+            assert repository._write.call_args.args[1] == "version-1"
             assert result.model_dump() == {
                 "id": ITEM_ID,
                 "name": "mockName1-Replace",
@@ -235,7 +235,7 @@ def describe_cosmos_storage():
 
     def describe_get_stored():
         def test_queries_undeleted_item(container):
-            container.query_items.return_value = _AsyncIterator([_stored_item])
+            container.query_items.return_value = _AsyncIterator([{**_stored_item, "_etag": "etag-1"}])
             result = asyncio.run(_ItemRepository(container)._get_by_id(ITEM_ID))
 
             container.query_items.assert_called_once_with(
@@ -257,7 +257,7 @@ def describe_cosmos_storage():
 
         def test_replaces_a_record_only_if_the_etag_it_was_read_with_matches(container):
             record = {**_stored_item, "name": "changed"}
-            asyncio.run(_ItemRepository(container)._write(record, {**_stored_item, "_etag": "etag-1"}))
+            asyncio.run(_ItemRepository(container)._write(record, "etag-1"))
             container.replace_item.assert_awaited_once_with(
                 ITEM_ID, record, etag="etag-1", match_condition=MatchConditions.IfNotModified
             )
@@ -356,7 +356,7 @@ def _doc_ref(collection, data):
     doc.to_dict.return_value = data
     doc_ref = MagicMock()
     doc_ref.get = AsyncMock(return_value=doc)
-    doc_ref.set = AsyncMock()
+    doc_ref.create = AsyncMock()
     doc_ref.update = AsyncMock()
     collection.document.return_value = doc_ref
     return doc_ref
@@ -390,12 +390,23 @@ def describe_firestore_storage():
             assert str(error.value) == f"Item with id {ITEM_ID} was not found."
 
     def describe_write():
-        def test_sets_document_by_id(collection):
+        def test_creates_document_by_id(collection):
             doc_ref = _doc_ref(collection, None)
             asyncio.run(_ItemRepository(collection)._write(_stored_item))
 
             collection.document.assert_called_once_with(ITEM_ID)
-            doc_ref.set.assert_awaited_once_with(_stored_item, **FIRESTORE_CALL_OPTIONS)
+            doc_ref.create.assert_awaited_once_with(_stored_item, **FIRESTORE_CALL_OPTIONS)
+
+        @pytest.mark.parametrize("operation", ["_update", "_replace"])
+        def test_checks_snapshot_version_and_removes_old_user(collection, operation):
+            doc_ref = _doc_ref(collection, {**_stored_item, "updatedBy": "previous", "extra": "old"})
+            write = getattr(_ItemRepository(collection), operation)
+            asyncio.run(write(ITEM_ID, {"name": "changed"}))
+
+            fields, = doc_ref.update.await_args.args
+            assert fields["updatedBy"] == DELETE_FIELD
+            assert fields["extra"] == ("old" if operation == "_update" else DELETE_FIELD)
+            assert doc_ref.update.await_args.kwargs["option"] == LastUpdateOption(doc_ref.get.return_value.update_time)
 
     def describe_get_list():
         def test_filters_undeleted_with_limit(collection):
@@ -434,7 +445,8 @@ def describe_firestore_storage():
 
             collection.document.assert_called_once_with(ITEM_ID)
             doc_ref.update.assert_awaited_once_with(
-                {'isDeleted': True, 'updatedTimestamp': _NOW, 'updatedBy': updated_by}, **FIRESTORE_CALL_OPTIONS
+                {'isDeleted': True, 'updatedTimestamp': _NOW, 'updatedBy': updated_by},
+                option=LastUpdateOption(doc_ref.get.return_value.update_time), **FIRESTORE_CALL_OPTIONS
             )
 
         @pytest.mark.parametrize("data", [None, {**_stored_item, "isDeleted": True}])
@@ -454,7 +466,6 @@ def describe_dynamodb_storage():
         table.get_item = AsyncMock()
         table.scan = AsyncMock()
         table.put_item = AsyncMock()
-        table.update_item = AsyncMock()
         return table
 
     def _repository(table):
@@ -474,7 +485,7 @@ def describe_dynamodb_storage():
             table.get_item.return_value = {"Item": dict(_stored_item)}
             result = asyncio.run(_repository(table)._get_by_id(ITEM_ID))
 
-            table.get_item.assert_awaited_once_with(Key={"id": ITEM_ID})
+            table.get_item.assert_awaited_once_with(Key={"id": ITEM_ID}, ConsistentRead=False)
             assert result == _responses[0]
 
         @pytest.mark.parametrize("response", [{}, {"Item": {**_stored_item, "isDeleted": True}}])
@@ -487,7 +498,20 @@ def describe_dynamodb_storage():
     def describe_write():
         def test_puts_item(table):
             asyncio.run(_repository(table)._write(_stored_item))
-            table.put_item.assert_awaited_once_with(Item=_stored_item)
+            table.put_item.assert_awaited_once_with(Item=_stored_item, ConditionExpression="attribute_not_exists(id)")
+
+        @pytest.mark.parametrize("operation", ["_update", "_replace"])
+        def test_condition_checks_live_version_even_in_same_millisecond(table, operation):
+            table.get_item.return_value = {"Item": dict(_stored_item)}
+            write = getattr(_repository(table), operation)
+            with patch(_TIMESTAMP, return_value=_CREATED):
+                result = asyncio.run(write(ITEM_ID, {"name": "changed"}))
+
+            table.get_item.assert_awaited_once_with(Key={"id": ITEM_ID}, ConsistentRead=True)
+            request = table.put_item.await_args.kwargs
+            assert request["ConditionExpression"] == "updatedTimestamp = :version AND (attribute_not_exists(isDeleted) OR isDeleted = :live)"
+            assert request["ExpressionAttributeValues"] == {":version": _CREATED, ":live": False}
+            assert request["Item"]["updatedTimestamp"] == result.updatedTimestamp == "2024-08-10T20:41:30.124Z"
 
     def describe_get_list():
         def test_scans_undeleted_items_with_limit(table):
@@ -517,31 +541,31 @@ def describe_dynamodb_storage():
             assert asyncio.run(_repository(table)._get_list(100)) == []
 
     def describe_delete():
-        @pytest.mark.parametrize("user_id, update, user_values", [
-            ("editor", "SET isDeleted = :val, updatedTimestamp = :updated, updatedBy = :user", {":user": "editor"}),
-            (None, "SET isDeleted = :val, updatedTimestamp = :updated REMOVE updatedBy", {}),
-        ])
-        def test_flags_item_deleted(table, user_id, update, user_values):
-            with patch(_TIMESTAMP, return_value=_NOW):
+        @pytest.mark.parametrize("user_id, user_fields", [("editor", {"updatedBy": "editor"}), (None, {})])
+        def test_delete_advances_the_version_even_when_the_clock_is_behind(table, user_id, user_fields):
+            version = "2024-08-10T20:41:30.124Z"
+            table.get_item.return_value = {"Item": {**_stored_item, "updatedTimestamp": version, "updatedBy": "old"}}
+            with patch(_TIMESTAMP, return_value=_CREATED):
                 asyncio.run(_repository(table)._delete(ITEM_ID, user_id))
 
-            table.update_item.assert_awaited_once_with(
-                Key={"id": ITEM_ID},
-                UpdateExpression=update,
-                ConditionExpression="attribute_exists(id) AND (attribute_not_exists(isDeleted) OR isDeleted = :false)",
-                ExpressionAttributeValues={":val": True, ":false": False, ":updated": _NOW, **user_values}
+            table.get_item.assert_awaited_once_with(Key={"id": ITEM_ID}, ConsistentRead=True)
+            table.put_item.assert_awaited_once_with(
+                Item={**_stored_item, "isDeleted": True, "updatedTimestamp": "2024-08-10T20:41:30.125Z", **user_fields},
+                ConditionExpression="updatedTimestamp = :version AND (attribute_not_exists(isDeleted) OR isDeleted = :live)",
+                ExpressionAttributeValues={":version": version, ":live": False},
             )
 
-        def test_missing_or_deleted_is_not_found(table):
-            table.update_item.side_effect = ClientError(
-                {"Error": {"Code": "ConditionalCheckFailedException", "Message": "failed"}}, "UpdateItem"
-            )
+        @pytest.mark.parametrize("response", [{}, {"Item": {**_stored_item, "isDeleted": True}}])
+        def test_missing_or_deleted_is_not_found(table, response):
+            table.get_item.return_value = response
             with pytest.raises(NotFoundError):
                 asyncio.run(_repository(table)._delete(ITEM_ID))
+            table.put_item.assert_not_awaited()
 
-        def test_other_errors_propagate(table):
-            table.update_item.side_effect = ClientError(
-                {"Error": {"Code": "ProvisionedThroughputExceededException", "Message": "slow down"}}, "UpdateItem"
+        def test_conflicting_write_propagates(table):
+            table.get_item.return_value = {"Item": dict(_stored_item)}
+            table.put_item.side_effect = ClientError(
+                {"Error": {"Code": "ConditionalCheckFailedException", "Message": "conflict"}}, "PutItem"
             )
             with pytest.raises(ClientError):
                 asyncio.run(_repository(table)._delete(ITEM_ID))

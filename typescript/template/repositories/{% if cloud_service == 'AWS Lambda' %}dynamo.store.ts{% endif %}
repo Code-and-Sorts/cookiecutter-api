@@ -1,4 +1,4 @@
-import { DynamoDBDocumentClient, GetCommand, PutCommand, ScanCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { DynamoDBDocumentClient, GetCommand, PutCommand, ScanCommand } from '@aws-sdk/lib-dynamodb';
 import { BaseItemRecord } from '@models';
 import { DocumentStore, StoreFactory } from './document.store';
 
@@ -8,8 +8,12 @@ export class DynamoStore<T extends BaseItemRecord> implements DocumentStore<T> {
     private readonly tableName: string,
   ) {}
 
-  read = async (id: string): Promise<T | undefined> => {
-    const { Item } = await this.client.send(new GetCommand({ TableName: this.tableName, Key: { id } }));
+  read = async (id: string, forWrite = false): Promise<T | undefined> => {
+    const { Item } = await this.client.send(new GetCommand({
+      TableName: this.tableName,
+      Key: { id },
+      ConsistentRead: forWrite,
+    }));
     return Item as T | undefined;
   };
 
@@ -32,37 +36,39 @@ export class DynamoStore<T extends BaseItemRecord> implements DocumentStore<T> {
   };
 
   create = async (item: T): Promise<void> => {
-    await this.client.send(new PutCommand({ TableName: this.tableName, Item: item }));
+    await this.client.send(new PutCommand({
+      TableName: this.tableName,
+      Item: item,
+      ConditionExpression: 'attribute_not_exists(id)',
+    }));
   };
 
-  write = async (item: T): Promise<boolean> => {
-    await this.create(item);
+  write = async (item: T, read: T): Promise<boolean> => {
+    // The timestamp doubles as the version, even for two writes in one millisecond.
+    if (item.updatedTimestamp <= read.updatedTimestamp) {
+      item.updatedTimestamp = new Date(Date.parse(read.updatedTimestamp) + 1).toISOString();
+    }
+    await this.client.send(new PutCommand({
+      TableName: this.tableName,
+      Item: item,
+      ConditionExpression: 'updatedTimestamp = :version AND isDeleted = :live',
+      ExpressionAttributeValues: { ':version': read.updatedTimestamp, ':live': false },
+    }));
     return true;
   };
 
   softDelete = async (id: string, updatedTimestamp: string, updatedBy?: string): Promise<boolean> => {
-    const set = 'SET isDeleted = :deleted, updatedTimestamp = :ts';
-    try {
-      await this.client.send(new UpdateCommand({
-        TableName: this.tableName,
-        Key: { id },
-        ConditionExpression: 'isDeleted = :live',
-        UpdateExpression: updatedBy === undefined ? `${set} REMOVE updatedBy` : `${set}, updatedBy = :by`,
-        // DynamoDB rejects expression values the expression does not use.
-        ExpressionAttributeValues: {
-          ':live': false,
-          ':deleted': true,
-          ':ts': updatedTimestamp,
-          ...(updatedBy !== undefined && { ':by': updatedBy }),
-        },
-      }));
-      return true;
-    } catch (error) {
-      if (error?.name === 'ConditionalCheckFailedException') {
-        return false;
-      }
-      throw error;
+    const read = await this.read(id, true);
+    if (!read || read.isDeleted) {
+      return false;
     }
+    const deleted = { ...read, isDeleted: true, updatedTimestamp };
+    if (updatedBy === undefined) {
+      delete deleted.updatedBy;
+    } else {
+      deleted.updatedBy = updatedBy;
+    }
+    return this.write(deleted, read);
   };
 }
 

@@ -1,13 +1,18 @@
 {%- set all_ops = path_resources | map(attribute='operations') | sum(start=[]) | unique | list -%}
+{%- set conditional = all_ops | select('in', ['update', 'replace', 'delete']) | list | length > 0 -%}
 package repositories
-{%- if 'list' in all_ops %}
+{%- if 'list' in all_ops or conditional %}
 
 import (
 	"encoding/json"
 	"io"
+{%- if 'list' in all_ops %}
 	"math"
+{%- endif %}
 	"net/http"
+{%- if 'list' in all_ops %}
 	"strconv"
+{%- endif %}
 	"strings"
 	"testing"
 
@@ -17,6 +22,7 @@ import (
 
 	"{{project_endpoint}}/models"
 )
+{%- if 'list' in all_ops %}
 
 type scanClient struct {
 	limits []int
@@ -62,4 +68,72 @@ func TestListRejectsInvalidDynamoDBLimitsBeforeScanning(t *testing.T) {
 		require.Error(t, err, "limit %d", limit)
 	}
 }
+{%- endif %}
+{%- if conditional %}
+
+type writeClient struct {
+	ConsistentRead            bool
+	ConditionExpression       string
+	ExpressionAttributeValues map[string]struct {
+		S    string
+		BOOL *bool
+	}
+}
+
+func (c *writeClient) Do(req *http.Request) (*http.Response, error) {
+	defer req.Body.Close()
+	body := `{"Item":{"id":{"S":"one"},"isDeleted":{"BOOL":false},"updatedTimestamp":{"S":"2026-01-01T00:00:00.000Z"}}}`
+	if err := json.NewDecoder(req.Body).Decode(c); err != nil {
+		return nil, err
+	}
+	if strings.HasSuffix(req.Header.Get("X-Amz-Target"), ".PutItem") {
+		body = `{}`
+	}
+	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}, nil
+}
+
+func TestConsistentReadOnlyBeforeConditionalWrites(t *testing.T) {
+	client := &writeClient{}
+	db := dynamodb.New(dynamodb.Options{Region: "us-east-1", Credentials: aws.AnonymousCredentials{}, HTTPClient: client})
+	s := newStore[models.BaseEntity]("Item", Container{Client: db, TableName: "items"})
+{%- if 'get_by_id' in all_ops %}
+
+	_, getErr := s.get(t.Context(), "one")
+	require.NoError(t, getErr)
+	require.False(t, client.ConsistentRead)
+{%- endif %}
+{%- if 'update' in all_ops %}
+
+	_, updateErr := s.update(t.Context(), "one", "", func(*models.BaseEntity) {})
+	require.NoError(t, updateErr)
+	require.True(t, client.ConsistentRead)
+{%- endif %}
+{%- if 'replace' in all_ops %}
+
+	client.ConsistentRead = false
+	_, replaceErr := s.replace(t.Context(), &models.BaseEntity{Id: "one"}, "")
+	require.NoError(t, replaceErr)
+	require.True(t, client.ConsistentRead)
+{%- endif %}
+{%- if 'delete' in all_ops %}
+
+	client.ConsistentRead = false
+	require.NoError(t, s.softDelete(t.Context(), "one", ""))
+	require.True(t, client.ConsistentRead)
+{%- endif %}
+}
+
+func TestWriteRequiresTheLiveVersionItRead(t *testing.T) {
+	client := &writeClient{}
+	db := dynamodb.New(dynamodb.Options{Region: "us-east-1", Credentials: aws.AnonymousCredentials{}, HTTPClient: client})
+	s := newStore[models.BaseEntity]("Item", Container{Client: db, TableName: "items"})
+	item, read, err := s.read(t.Context(), "one", true)
+	require.NoError(t, err)
+	require.NoError(t, s.write(t.Context(), item, &read))
+	require.Equal(t, "updatedTimestamp = :version AND isDeleted = :live", client.ConditionExpression)
+	require.Equal(t, "2026-01-01T00:00:00.000Z", client.ExpressionAttributeValues[":version"].S)
+	require.Equal(t, aws.Bool(false), client.ExpressionAttributeValues[":live"].BOOL)
+	require.Equal(t, "2026-01-01T00:00:00.001Z", item.UpdatedTimestamp)
+}
+{%- endif %}
 {%- endif %}

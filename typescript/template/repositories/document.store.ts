@@ -2,7 +2,7 @@ import type { ServiceIdentifier } from 'inversify';
 import { BaseItemRecord } from '@models';
 
 export interface DocumentStore<T extends BaseItemRecord> {
-  read(id: string): Promise<T | undefined>;
+  read(id: string, forWrite?: boolean): Promise<T | undefined>;
   query(limit: number): Promise<T[]>;
   create(item: T): Promise<void>;
   write(item: T, read: T): Promise<boolean>;

@@ -24,6 +24,20 @@ describe('waitForEmulator', () => {
         expect(signal.aborted).toBe(true);
     });
 
+    it('probes again in the final second without extending the deadline', async () => {
+        jest.useFakeTimers({ now: 0 });
+        jest.spyOn(console, 'error').mockImplementation(() => undefined);
+        const ready = waitForEmulator(async () => {
+            if (Date.now() < 119_500) {
+                throw new Error('not ready');
+            }
+        });
+        const result = expect(ready).resolves.toBeUndefined();
+        await jest.advanceTimersByTimeAsync(119_500);
+        await result;
+        expect(jest.getTimerCount()).toBe(0);
+    });
+
     it('rejects late success even if the deadline timer has not fired yet', async () => {
         jest.useFakeTimers();
         await expect(waitForEmulator(async () => {

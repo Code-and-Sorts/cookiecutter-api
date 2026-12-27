@@ -2,6 +2,7 @@ namespace {{project_class_name}}.Api.Repositories;
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -9,14 +10,19 @@ using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
 using {{project_class_name}}.Api.Entities;
 using {{project_class_name}}.Api.Interfaces;
+using {{project_class_name}}.Api.Utils;
 
 public class DynamoDocumentStore<T>(IAmazonDynamoDB client, string tableName) : IDocumentStore<T> where T : BaseEntity, new()
 {
-    public async Task<T?> GetAsync(string id, CancellationToken ct = default)
+    public Task<T?> GetAsync(string id, CancellationToken ct = default) =>
+        ReadAsync(id, consistentRead: false, ct);
+
+    private async Task<T?> ReadAsync(string id, bool consistentRead, CancellationToken ct)
     {
         var response = await client.GetItemAsync(new GetItemRequest
         {
             TableName = tableName,
+            ConsistentRead = consistentRead,
             Key = new Dictionary<string, AttributeValue> { { "id", new AttributeValue { S = id } } },
         }, ct);
 
@@ -47,21 +53,43 @@ public class DynamoDocumentStore<T>(IAmazonDynamoDB client, string tableName) : 
         return results;
     }
 
-    public Task CreateAsync(T item, CancellationToken ct = default) => SaveAsync(item, ct);
+    public Task CreateAsync(T item, CancellationToken ct = default) =>
+        client.PutItemAsync(new PutItemRequest
+        {
+            TableName = tableName,
+            Item = ToItem(item),
+            ConditionExpression = "attribute_not_exists(id)",
+        }, ct);
 
     public async Task<T?> UpdateAsync(string id, Action<T> change, CancellationToken ct = default)
     {
-        var item = await GetAsync(id, ct);
-        if (item != null)
+        var item = await ReadAsync(id, consistentRead: true, ct);
+        if (item == null)
         {
-            change(item);
-            await SaveAsync(item, ct);
+            return null;
         }
+
+        var version = item.UpdatedTimestamp;
+        change(item);
+        // The timestamp doubles as the version, even for two writes in one millisecond.
+        if (string.CompareOrdinal(item.UpdatedTimestamp, version) <= 0)
+        {
+            var previous = DateTime.Parse(version, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
+            item.UpdatedTimestamp = Timestamps.Format(previous.AddMilliseconds(1));
+        }
+        await client.PutItemAsync(new PutItemRequest
+        {
+            TableName = tableName,
+            Item = ToItem(item),
+            ConditionExpression = "updatedTimestamp = :version AND isDeleted = :live",
+            ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+            {
+                { ":version", new AttributeValue { S = version } },
+                { ":live", new AttributeValue { BOOL = false } },
+            },
+        }, ct);
         return item;
     }
-
-    public Task SaveAsync(T item, CancellationToken ct = default) =>
-        client.PutItemAsync(new PutItemRequest { TableName = tableName, Item = ToItem(item) }, ct);
 
     private static Dictionary<string, AttributeValue> ToItem(T entity)
     {
