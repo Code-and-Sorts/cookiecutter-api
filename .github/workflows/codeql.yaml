@@ -30,12 +30,12 @@ jobs:
           category: /language:actions
 
   analyze-project:
-    name: Analyze ${{ matrix.language.codeql }} / ${{ matrix.cloud.slug }}
+    name: Analyze ${{ matrix.project.codeql }} / ${{ matrix.cloud.slug }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        language:
+        project:
           - { template: go, codeql: go, build: manual }
           - { template: dotnet, codeql: csharp, build: manual }
           - { template: python, codeql: python, build: none }
@@ -53,7 +53,7 @@ jobs:
       - name: Render project
         uses: ./.github/actions/setup-copier-template
         with:
-          template-language: ${{ matrix.language.template }}
+          template-language: ${{ matrix.project.template }}
           template-cloud-service: ${{ matrix.cloud.name }}
           resources-fixture: edge
 
@@ -61,7 +61,7 @@ jobs:
       - name: Save rendered source
         uses: actions/upload-artifact@v7
         with:
-          name: codeql-${{ matrix.language.template }}-${{ matrix.cloud.slug }}
+          name: codeql-${{ matrix.project.template }}-${{ matrix.cloud.slug }}
           path: |
             KittenClaws/**/*.go
             KittenClaws/**/*.cs
@@ -73,42 +73,42 @@ jobs:
           retention-days: 7
 
       - uses: ./.github/actions/setup-runtime
-        if: matrix.language.build == 'manual'
+        if: matrix.project.build == 'manual'
         with:
-          language: ${{ matrix.language.template }}
+          language: ${{ matrix.project.template }}
           cloud-service: ${{ matrix.cloud.name }}
 
       - name: Install dependencies
-        if: matrix.language.build == 'manual'
+        if: matrix.project.build == 'manual'
         working-directory: KittenClaws
         run: make install
 
       - uses: github/codeql-action/init@v4
-        if: matrix.language.build == 'manual'
+        if: matrix.project.build == 'manual'
         with:
-          languages: ${{ matrix.language.codeql }}
+          languages: ${{ matrix.project.codeql }}
           build-mode: manual
           source-root: KittenClaws
 
       # Include repository scripts and tests once per language, without scanning raw Copier templates.
       - uses: github/codeql-action/init@v4
-        if: matrix.language.build == 'none'
+        if: matrix.project.build == 'none'
         with:
-          languages: ${{ matrix.language.codeql }}
+          languages: ${{ matrix.project.codeql }}
           build-mode: none
           config: |
             paths: ${{ matrix.cloud.slug == 'azure' && '[KittenClaws, .github/scripts, tests, .claude/skills]' || '[KittenClaws]' }}
 
       - name: Build all Go packages
-        if: matrix.language.template == 'go'
+        if: matrix.project.template == 'go'
         working-directory: KittenClaws
         run: go build ./...
 
       - name: Build .NET solution
-        if: matrix.language.template == 'dotnet'
+        if: matrix.project.template == 'dotnet'
         working-directory: KittenClaws
         run: make build
 
       - uses: github/codeql-action/analyze@v4
         with:
-          category: /language:${{ matrix.language.codeql }}/cloud:${{ matrix.cloud.slug }}
+          category: /language:${{ matrix.project.codeql }}/cloud:${{ matrix.cloud.slug }}
