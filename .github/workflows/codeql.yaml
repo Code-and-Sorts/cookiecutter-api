@@ -14,31 +14,32 @@ permissions:
   security-events: write
 
 jobs:
-  analyze:
-    name: Analyze ${{ matrix.language }}
+  analyze-actions:
+    name: Analyze actions
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        language: [actions, csharp, javascript-typescript, python]
     steps:
       - uses: actions/checkout@v7
 
       - uses: github/codeql-action/init@v4
         with:
-          languages: ${{ matrix.language }}
+          languages: actions
           build-mode: none
 
       - uses: github/codeql-action/analyze@v4
         with:
-          category: /language:${{ matrix.language }}
+          category: /language:actions
 
-  analyze-go:
-    name: Analyze Go / ${{ matrix.cloud.slug }}
+  analyze-project:
+    name: Analyze ${{ matrix.language.codeql }} / ${{ matrix.cloud.slug }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
+        language:
+          - { template: go, codeql: go, build: manual }
+          - { template: dotnet, codeql: csharp, build: manual }
+          - { template: python, codeql: python, build: none }
+          - { template: typescript, codeql: javascript-typescript, build: none }
         cloud:
           - name: Azure Function App
             slug: azure
@@ -49,41 +50,65 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # Go cannot parse the Copier expressions in go/template/go.mod.
-      - name: Render Go project
+      - name: Render project
         uses: ./.github/actions/setup-copier-template
         with:
-          template-language: go
+          template-language: ${{ matrix.language.template }}
           template-cloud-service: ${{ matrix.cloud.name }}
           resources-fixture: edge
 
-      - uses: ./.github/actions/setup-runtime
+      # Alerts reference rendered files, so keep the source before builds add generated files.
+      - name: Save rendered source
+        uses: actions/upload-artifact@v7
         with:
-          language: go
+          name: codeql-${{ matrix.language.template }}-${{ matrix.cloud.slug }}
+          path: |
+            KittenClaws/**/*.go
+            KittenClaws/**/*.cs
+            KittenClaws/**/*.py
+            KittenClaws/**/*.ts
+            KittenClaws/**/*.js
+            KittenClaws/**/*.mjs
+          if-no-files-found: error
+          retention-days: 7
+
+      - uses: ./.github/actions/setup-runtime
+        if: matrix.language.build == 'manual'
+        with:
+          language: ${{ matrix.language.template }}
           cloud-service: ${{ matrix.cloud.name }}
 
       - name: Install dependencies
+        if: matrix.language.build == 'manual'
         working-directory: KittenClaws
         run: make install
 
       - uses: github/codeql-action/init@v4
+        if: matrix.language.build == 'manual'
         with:
-          languages: go
+          languages: ${{ matrix.language.codeql }}
           build-mode: manual
           source-root: KittenClaws
 
+      # Include repository scripts and tests once per language, without scanning raw Copier templates.
+      - uses: github/codeql-action/init@v4
+        if: matrix.language.build == 'none'
+        with:
+          languages: ${{ matrix.language.codeql }}
+          build-mode: none
+          config: |
+            paths: ${{ matrix.cloud.slug == 'azure' && '[KittenClaws, .github/scripts, tests, .claude/skills]' || '[KittenClaws]' }}
+
       - name: Build all Go packages
+        if: matrix.language.template == 'go'
         working-directory: KittenClaws
         run: go build ./...
 
+      - name: Build .NET solution
+        if: matrix.language.template == 'dotnet'
+        working-directory: KittenClaws
+        run: make build
+
       - uses: github/codeql-action/analyze@v4
         with:
-          category: /language:go/cloud:${{ matrix.cloud.slug }}
-
-      # Alert locations refer to rendered files that are absent from the Git tree.
-      - name: Save scanned Go source
-        uses: actions/upload-artifact@v7
-        with:
-          name: codeql-go-${{ matrix.cloud.slug }}
-          path: KittenClaws/**/*.go
-          retention-days: 7
+          category: /language:${{ matrix.language.codeql }}/cloud:${{ matrix.cloud.slug }}
