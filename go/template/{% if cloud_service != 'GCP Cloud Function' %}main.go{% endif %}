@@ -4,12 +4,10 @@ import (
 	"context"
 {%- if cloud_service == 'Azure Function App' %}
 	"errors"
-{%- endif %}
 	"log/slog"
-{%- if cloud_service == 'Azure Function App' %}
 	"net/http"
-{%- endif %}
 	"os"
+{%- endif %}
 {% if cloud_service == 'Azure Function App' %}
 	"github.com/Azure/azure-sdk-for-go/sdk/data/azcosmos"
 {%- else %}
@@ -28,7 +26,7 @@ import (
 
 func main() {
 	logs, err := utils.SetupLogging(context.Background())
-	exitOnError("Failed to set up logging", err)
+	utils.ExitOnError("Failed to set up logging", err)
 {%- if cloud_service == 'Azure Function App' %}
 	utils.ShutdownOnSignal(logs)
 {%- endif %}
@@ -53,18 +51,18 @@ func main() {
 	listenAddr := ":" + utils.Getenv("FUNCTIONS_CUSTOMHANDLER_PORT", "80")
 
 	slog.Info("Listening for requests", "address", listenAddr)
-	exitOnError("Server stopped", http.ListenAndServe(listenAddr, handlers.Middleware(router)))
+	utils.ExitOnError("Server stopped", http.ListenAndServe(listenAddr, handlers.Middleware(router)))
 }
 
 func newCosmosClient() (*azcosmos.Client, string) {
 	endpoint := os.Getenv("CosmosDbEndpoint")
 	databaseName := os.Getenv("CosmosDbDatabaseName")
 	if endpoint == "" || databaseName == "" {
-		exitOnError("Missing settings", errors.New("CosmosDbEndpoint and CosmosDbDatabaseName are required"))
+		utils.ExitOnError("Missing settings", errors.New("CosmosDbEndpoint and CosmosDbDatabaseName are required"))
 	}
 
 	client, err := repositories.NewCosmosClient(endpoint, os.Getenv("CosmosDbKey"), repositories.CosmosClientOptions())
-	exitOnError("Failed to create Cosmos DB client", err)
+	utils.ExitOnError("Failed to create Cosmos DB client", err)
 
 	return client, databaseName
 }
@@ -72,12 +70,12 @@ func newCosmosClient() (*azcosmos.Client, string) {
 func cosmosContainer(client *azcosmos.Client, databaseName, setting, defaultName string) *azcosmos.ContainerClient {
 	name := utils.Getenv(setting, defaultName)
 	container, err := client.NewContainer(databaseName, name)
-	exitOnError("Failed to open Cosmos DB container "+name, err)
+	utils.ExitOnError("Failed to open Cosmos DB container "+name, err)
 	return container
 }
 {%- else %}
 	cfg, err := awsconfig.LoadDefaultConfig(context.Background())
-	exitOnError("Failed to load AWS config", err)
+	utils.ExitOnError("Failed to load AWS config", err)
 	client := dynamodb.NewFromConfig(cfg)
 
 	router := handlers.NewRouter()
@@ -95,7 +93,7 @@ func cosmosContainer(client *azcosmos.Client, databaseName, setting, defaultName
 
 	// Lambda freezes the process between invocations, so each one flushes its logs before returning.
 	lambda.Start(func(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
-		defer logs.ForceFlush(ctx)
+		defer utils.FlushLogs(ctx, logs)
 		return router.ServeRequest(ctx, request)
 	})
 }
@@ -103,13 +101,6 @@ func cosmosContainer(client *azcosmos.Client, databaseName, setting, defaultName
 
 func newValidator() services.SchemaValidator {
 	validator, err := services.NewSchemaValidator(controllers.RequestSchemas())
-	exitOnError("Failed to initialize schema validator", err)
+	utils.ExitOnError("Failed to initialize schema validator", err)
 	return validator
-}
-
-func exitOnError(message string, err error) {
-	if err != nil {
-		slog.Error(message, "error", err)
-		os.Exit(1)
-	}
 }

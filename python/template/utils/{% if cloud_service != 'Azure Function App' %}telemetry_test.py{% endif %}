@@ -1,6 +1,9 @@
 import json
 import logging
 import pytest
+from threading import Event
+from time import monotonic
+from unittest.mock import Mock
 from opentelemetry import context, trace
 from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
 from opentelemetry.instrumentation.logging.handler import LoggingHandler
@@ -120,6 +123,31 @@ def describe_configure_logging():
             assert root.handlers == before
         finally:
             telemetry.configure_logging.cache_clear()
+
+
+def describe_flush_logs():
+    def test_stalled_export_cannot_hold_the_response(monkeypatch, capsys):
+        release = Event()
+        provider = Mock()
+        provider.force_flush.side_effect = lambda: release.wait(timeout=5)
+        monkeypatch.setattr(telemetry, "configure_logging", lambda: provider)
+        start = monotonic()
+        try:
+            telemetry.flush_logs()
+            assert monotonic() - start < 2
+            provider.force_flush.assert_called_once()
+            assert "timed out" in capsys.readouterr().err
+        finally:
+            release.set()
+
+    def test_failed_export_does_not_replace_the_response(monkeypatch, capsys):
+        provider = Mock()
+        provider.force_flush.side_effect = RuntimeError("collector failed")
+        monkeypatch.setattr(telemetry, "configure_logging", lambda: provider)
+
+        telemetry.flush_logs()
+
+        assert "flush failed" in capsys.readouterr().err
 
 
 def describe_trace_context():

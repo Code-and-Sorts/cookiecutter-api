@@ -9,7 +9,7 @@ let app: ReturnType<typeof mockFunctionsApp>;
 
 beforeAll(async () => {
     ({ app } = (await import('@azure/functions')) as unknown as { app: ReturnType<typeof mockFunctionsApp> });
-    await import('../telemetry');
+    await import('../telemetry.hooks');
 });
 
 describe('Functions telemetry', () => {

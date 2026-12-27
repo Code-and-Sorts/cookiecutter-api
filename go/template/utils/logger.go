@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"go.opentelemetry.io/contrib/bridges/otelslog"
 	"go.opentelemetry.io/otel"
@@ -21,6 +22,14 @@ import (
 )
 
 const ScopeName = "{{ project_endpoint }}"
+
+func ExitOnError(message string, err error) {
+	if err != nil {
+		// os.Exit skips shutdown, so a batched exporter could lose the only startup diagnostic.
+		slog.New(slog.NewJSONHandler(os.Stderr, nil)).Error(message, "error", err)
+		os.Exit(1)
+	}
+}
 
 func SetupLogging(ctx context.Context) (*sdklog.LoggerProvider, error) {
 	provider, err := NewLoggerProvider(ctx, os.Stdout, os.Stderr)
@@ -93,10 +102,16 @@ func (p severitySplit) OnEmit(ctx context.Context, record *sdklog.Record) error 
 	return p.Processor.OnEmit(context.WithoutCancel(ctx), record)
 }
 
+func FlushLogs(ctx context.Context, provider *sdklog.LoggerProvider) {
+	ctx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+	defer cancel()
+	_ = provider.ForceFlush(ctx)
+}
+
 // Cloud Run functions only get CPU while they handle a request, so each request sends its batched records before it ends.
 func FlushLogsAfter(provider *sdklog.LoggerProvider, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		defer func() { _ = provider.ForceFlush(context.WithoutCancel(r.Context())) }()
+		defer FlushLogs(context.WithoutCancel(r.Context()), provider)
 		next.ServeHTTP(w, r)
 	})
 }

@@ -3,7 +3,6 @@ package main
 
 import (
 	"log/slog"
-	"os"
 
 	"github.com/GoogleCloudPlatform/functions-framework-go/funcframework"
 
@@ -16,8 +15,5 @@ func main() {
 	port := utils.Getenv("PORT", "8080")
 
 	slog.Info("Listening for requests", "port", port)
-	if err := funcframework.Start(port); err != nil {
-		slog.Error("Server stopped", "error", err)
-		os.Exit(1)
-	}
+	utils.ExitOnError("Server stopped", funcframework.Start(port))
 }

@@ -3,12 +3,16 @@ package utils
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -185,4 +189,43 @@ func TestFlushLogsAfter_SendsTheRequestsRecordsBeforeItEnds(t *testing.T) {
 	exporter.mu.Lock()
 	defer exporter.mu.Unlock()
 	assert.Len(t, exporter.records, 1)
+}
+
+func TestExitOnError_WritesFatalDiagnosticToStderrWithOTLP(t *testing.T) {
+	if os.Getenv("TEST_FATAL_LOG") == "1" {
+		t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:1")
+		_, err := SetupLogging(context.Background())
+		require.NoError(t, err)
+		ExitOnError("Missing settings", errors.New("missing database name"))
+		return
+	}
+
+	ExitOnError("success", nil)
+	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestExitOnError_WritesFatalDiagnosticToStderrWithOTLP$")
+	cmd.Env = append(os.Environ(), "TEST_FATAL_LOG=1")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	var exit *exec.ExitError
+	require.ErrorAs(t, cmd.Run(), &exit)
+	assert.Equal(t, 1, exit.ExitCode())
+	assert.Contains(t, stderr.String(), "Missing settings")
+	assert.Contains(t, stderr.String(), "missing database name")
+}
+
+type stalledExporter struct{ memoryExporter }
+
+func (*stalledExporter) Export(ctx context.Context, _ []sdklog.Record) error {
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func TestFlushLogs_BoundsTheWaitForAStalledCollector(t *testing.T) {
+	provider := sdklog.NewLoggerProvider(sdklog.WithProcessor(sdklog.NewBatchProcessor(&stalledExporter{})))
+	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
+	logger := otelslog.NewLogger(ScopeName, otelslog.WithLoggerProvider(provider))
+	logger.Error("failed")
+
+	start := time.Now()
+	FlushLogs(t.Context(), provider)
+	assert.Less(t, time.Since(start), 2*time.Second)
 }

@@ -10,7 +10,7 @@ import {
   {{ resource.name | to_lower_camel }}Routes,
 {%- endfor %}
 } from '@routes';
-import { loggerProvider, traceContext } from '@utils';
+import { flushLogs, traceContext } from '@utils';
 
 // template.yaml maps only the enabled operations; API Gateway answers other paths and methods itself.
 const dispatch = async (event: APIGatewayProxyEvent): Promise<APIGatewayProxyResult> => {
@@ -44,6 +44,6 @@ export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayPr
     return await context.with(traceContext(event.headers), () => dispatch(event));
   } finally {
     // Lambda freezes the process once the handler returns, so batched records are sent now.
-    await loggerProvider.forceFlush();
+    await flushLogs();
   }
 };

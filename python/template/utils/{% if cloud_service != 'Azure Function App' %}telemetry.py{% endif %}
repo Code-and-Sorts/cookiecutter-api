@@ -2,6 +2,7 @@ import logging
 import os
 import sys
 from collections.abc import Iterator, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from functools import cache
 from opentelemetry import context, propagate
@@ -55,11 +56,22 @@ def configure_logging() -> LoggerProvider | None:
     return provider
 
 
-# Lambda freezes the process and Cloud Run functions throttle its CPU once a request ends, so batched records are sent first.
+# The SDK batch processor can block in export even when force_flush has a timeout.
+_flush_worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="otel-flush")
+
+
 def flush_logs() -> None:
     provider = configure_logging()
-    if provider is not None:
-        provider.force_flush()
+    if provider is None:
+        return
+    try:
+        pending = _flush_worker.submit(provider.force_flush)
+        pending.result(timeout=0.5)
+    except TimeoutError:
+        pending.cancel()
+        print("OpenTelemetry log flush timed out.", file=sys.stderr)
+    except Exception:
+        print("OpenTelemetry log flush failed.", file=sys.stderr)
 
 
 @contextmanager

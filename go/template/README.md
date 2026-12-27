@@ -106,7 +106,7 @@ Records are stored with `id`, `name`, `isDeleted`, `createdTimestamp` and `updat
 
 ### Logging
 
-Logs are written with `log/slog`. Each request is logged once at info level with its method and path. Records below error level go to stdout; unexpected errors are logged at error level, with a stack trace, to stderr. Expected 4xx outcomes, and requests the client cancels by disconnecting, are not logged as errors.
+Logs are written with `log/slog`. Each request is logged once at info level with its method and path. With console logging, records below error level go to stdout and unexpected errors go to stderr with a stack trace. Fatal startup errors always go directly to stderr so they survive process exit. Expected 4xx outcomes, and requests the client cancels by disconnecting, are not logged as errors.
 
 ### Storage containers
 

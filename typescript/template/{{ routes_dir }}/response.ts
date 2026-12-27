@@ -1,18 +1,20 @@
 {%- if cloud_service == 'GCP Cloud Function' -%}
 import * as ff from '@google-cloud/functions-framework';
-import { detectError, METHOD_NOT_ALLOWED_MESSAGE, NOT_FOUND_MESSAGE, parseJsonBody, parseUserId, USER_ID_HEADER } from '@utils';
+import { detectError, flushLogs, METHOD_NOT_ALLOWED_MESSAGE, NOT_FOUND_MESSAGE, parseJsonBody, parseUserId, USER_ID_HEADER } from '@utils';
 
-export const jsonResponse = (res: ff.Response, status: number, body: unknown): void => {
+export const jsonResponse = async (res: ff.Response, status: number, body: unknown): Promise<void> => {
+  // Cloud Run can throttle the CPU as soon as Express ends the response.
+  await flushLogs();
   res.status(status).json(body);
 };
 
-export const notFound = (res: ff.Response): void => jsonResponse(res, 404, { errorMessage: NOT_FOUND_MESSAGE });
+export const notFound = (res: ff.Response): Promise<void> => jsonResponse(res, 404, { errorMessage: NOT_FOUND_MESSAGE });
 
-export const notAllowed = (res: ff.Response): void => jsonResponse(res, 405, { errorMessage: METHOD_NOT_ALLOWED_MESSAGE });
+export const notAllowed = (res: ff.Response): Promise<void> => jsonResponse(res, 405, { errorMessage: METHOD_NOT_ALLOWED_MESSAGE });
 
-export const errorResponse = (res: ff.Response, error: unknown): void => {
+export const errorResponse = (res: ff.Response, error: unknown): Promise<void> => {
   const { status, body } = detectError(error);
-  jsonResponse(res, status, body);
+  return jsonResponse(res, status, body);
 };
 
 // Reads rawBody whatever the Content-Type, so a form or text body is a 400, not accepted.

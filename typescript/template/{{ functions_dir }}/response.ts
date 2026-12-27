@@ -1,6 +1,6 @@
 import { HttpRequest, HttpResponseInit } from '@azure/functions';
 import { detectError, parseUserId, USER_ID_HEADER } from '@utils';
-import './telemetry';
+import './telemetry.hooks';
 
 export const jsonResponse = (status: number, body: unknown): HttpResponseInit => ({
   status,

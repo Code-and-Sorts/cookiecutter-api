@@ -5,6 +5,7 @@ namespace {{project_class_name}}.Api.Tests.Unit;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
@@ -90,14 +91,19 @@ public class TelemetryTests
         Assert.True(loggers.CreateLogger<TelemetryTests>().IsEnabled(LogLevel.Information));
     }
 
-    [Fact]
-    public async Task AddTelemetry_WithAnOtlpEndpoint_PostsTheRecordsOverHttp()
+    [Theory]
+    [InlineData(Otlp, "/v1/logs")]
+    [InlineData(OtlpLogs, "/custom/logs")]
+    public async Task AddTelemetry_WithAnOtlpEndpoint_PostsTheRecordsOverHttp(string setting, string expectedPath)
     {
         using var listener = new HttpListener();
         var endpoint = $"http://127.0.0.1:{FreePort()}";
         listener.Prefixes.Add($"{endpoint}/");
         listener.Start();
-        var configuration = Configuration((Otlp, endpoint));
+        var configuration = setting == Otlp
+            ? Configuration((Otlp, endpoint))
+            : Configuration((OtlpLogs, endpoint + expectedPath), ("OTEL_EXPORTER_OTLP_PROTOCOL", "grpc"),
+                ("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL", "http/protobuf"), ("OTEL_EXPORTER_OTLP_LOGS_HEADERS", "x-test=logs"));
         await using var provider = new ServiceCollection().AddSingleton(configuration).AddLogging().AddTelemetry(configuration).BuildServiceProvider();
         var flush = Task.Run(() =>
         {
@@ -107,12 +113,33 @@ public class TelemetryTests
 
         var context = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
         var (path, contentType) = (context.Request.Url?.AbsolutePath, context.Request.ContentType);
+        var header = context.Request.Headers["x-test"];
+        await context.Request.InputStream.CopyToAsync(Stream.Null, TestContext.Current.CancellationToken);
         context.Response.Close();
 
         Assert.True(await flush);
-        Assert.Equal("/v1/logs", path);
+        Assert.Equal(expectedPath, path);
+        Assert.Equal(setting == OtlpLogs ? "logs" : null, header);
         Assert.Equal("application/x-protobuf", contentType);
     }
+
+{%- if not azure %}
+    [Fact]
+    public async Task AddTelemetry_DoesNotWaitForAStalledCollector()
+    {
+        using var listener = new HttpListener();
+        var endpoint = $"http://127.0.0.1:{FreePort()}/";
+        listener.Prefixes.Add(endpoint);
+        listener.Start();
+        var configuration = Configuration((OtlpLogs, endpoint), ("OTEL_EXPORTER_OTLP_LOGS_TIMEOUT", "10000"));
+        using var provider = new ServiceCollection().AddSingleton(configuration).AddTelemetry(configuration).BuildServiceProvider();
+        var write = Task.Run(() => provider.GetRequiredService<ILogger<TelemetryTests>>().LogError("failed"), TestContext.Current.CancellationToken);
+
+        var request = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await write.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+        request.Response.Close();
+    }
+{%- endif %}
 
     [Fact]
     public void UnexpectedError_IsAnErrorRecordWithTheExceptionInTheCurrentTrace()

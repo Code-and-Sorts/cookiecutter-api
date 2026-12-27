@@ -51,7 +51,7 @@ beforeAll(async () => {
 
 type Handler = (req: unknown, res: unknown) => Promise<void>;
 let api: Handler;
-let finalHandler: (req: unknown, res: unknown) => (error?: unknown) => void;
+let finalHandler: (req: unknown, res: unknown) => (error?: unknown) => Promise<void>;
 
 beforeAll(async () => {
     const ff = await import('@google-cloud/functions-framework');
@@ -173,13 +173,56 @@ describe('routing', () => {
         expect(trace.getSpanContext(context.active())).toBeUndefined();
     });
 
-
-    it('should flush the logs before the platform freezes or throttles the process', async () => {
-        const flush = jest.spyOn(loggerProvider, 'forceFlush');
-        await send('GET', '/unknown');
-        expect(flush).toHaveBeenCalledTimes(1);
-        flush.mockRestore();
+    it('should return the generic 500 even if the collector stalls', async () => {
+        jest.useFakeTimers();
+        const flush = jest.spyOn(loggerProvider, 'forceFlush').mockImplementation(() => new Promise<void>(() => {}));
+        const diagnostic = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+        try {
+            controllers['{{ first.name | to_lower_camel }}Controller'].{{ p[3] }}.mockRejectedValueOnce(new Error('database failed'));
+            const response = {{ call }};
+            await jest.advanceTimersByTimeAsync(500);
+            expect(await response).toEqual({ status: 500, body: { errorMessage: 'An unexpected error occurred.' } });
+            expect(flush).toHaveBeenCalledTimes(1);
+            expect(diagnostic).toHaveBeenCalledTimes(1);
+        } finally {
+            flush.mockRestore();
+            diagnostic.mockRestore();
+            jest.useRealTimers();
+        }
     });
+
+    it('should keep the response when the exporter rejects', async () => {
+        const flush = jest.spyOn(loggerProvider, 'forceFlush').mockRejectedValueOnce(new Error('export failed'));
+        const diagnostic = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+        try {
+            expect(await send('GET', '/unknown')).toEqual(notFound);
+            expect(diagnostic).toHaveBeenCalledTimes(1);
+        } finally {
+            diagnostic.mockRestore();
+            flush.mockRestore();
+        }
+    });
+{%- if gcp %}
+
+    it('should wait for logs before ending the Express response', async () => {
+        let release!: () => void;
+        const flush = jest.spyOn(loggerProvider, 'forceFlush').mockImplementationOnce(() => new Promise<void>((resolve) => {
+            release = resolve;
+        }));
+        const res = mockResponse();
+        try {
+            const pending = api({ method: 'GET', path: '/unknown', headers: {} }, res);
+            await new Promise((resolve) => setImmediate(resolve));
+            expect(flush).toHaveBeenCalledTimes(1);
+            expect(res.json).not.toHaveBeenCalled();
+            release();
+            await pending;
+            expect(res.json).toHaveBeenCalledWith(notFound.body);
+        } finally {
+            flush.mockRestore();
+        }
+    });
+{%- endif %}
 {%- if ns.body_resource is not none %}
 {%- set bp = probes[ns.body_op] %}
 
@@ -235,35 +278,35 @@ describe('client disconnects', () => {
 });
 
 describe('frameworkFinalHandler', () => {
-    const run = (error?: unknown, headersSent = false) => {
+    const run = async (error?: unknown, headersSent = false) => {
         const res = { ...mockResponse(), headersSent };
-        finalHandler({}, res)(error);
+        await finalHandler({}, res)(error);
         return res;
     };
 
-    it('should answer a request no route handled with a JSON 404', () => {
-        const res = run();
+    it('should answer a request no route handled with a JSON 404', async () => {
+        const res = await run();
         expect(res.status).toHaveBeenCalledWith(404);
         expect(res.json).toHaveBeenCalledWith({ errorMessage: 'Not found.' });
     });
 
-    it('should answer a body-parser failure with a JSON 400', () => {
-        const res = run(Object.assign(new SyntaxError('Unexpected token'), { status: 400, type: 'entity.parse.failed' }));
+    it('should answer a body-parser failure with a JSON 400', async () => {
+        const res = await run(Object.assign(new SyntaxError('Unexpected token'), { status: 400, type: 'entity.parse.failed' }));
         expect(res.status).toHaveBeenCalledWith(400);
         expect(res.json).toHaveBeenCalledWith({ errorMessage: 'Request body must be valid JSON.' });
     });
 
-    it('should log other errors and answer with a generic 500', () => {
+    it('should log other errors and answer with a generic 500', async () => {
         const logError = jest.spyOn(logger, 'error').mockImplementation(() => undefined);
-        const res = run(new Error('boom'));
+        const res = await run(new Error('boom'));
         expect(res.status).toHaveBeenCalledWith(500);
         expect(res.json).toHaveBeenCalledWith({ errorMessage: 'An unexpected error occurred.' });
         expect(logError).toHaveBeenCalledTimes(1);
         logError.mockRestore();
     });
 
-    it('should leave a response that was already sent alone', () => {
-        const res = run(new Error('late'), true);
+    it('should leave a response that was already sent alone', async () => {
+        const res = await run(new Error('late'), true);
         expect(res.status).not.toHaveBeenCalled();
     });
 });

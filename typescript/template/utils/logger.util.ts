@@ -5,6 +5,9 @@ import { AzureMonitorLogExporter } from '@azure/monitor-opentelemetry-exporter';
 import { context, propagation, ROOT_CONTEXT, type Context } from '@opentelemetry/api';
 import { logs, SeverityNumber, type LogAttributes } from '@opentelemetry/api-logs';
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
+{%- if not azure %}
+import { callWithTimeout } from '@opentelemetry/core';
+{%- endif %}
 import { ExportResultCode, hrTimeToTimeStamp, W3CTraceContextPropagator, type ExportResult } from '@opentelemetry/core';
 import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-proto';
 import { defaultResource, detectResources, envDetector, resourceFromAttributes } from '@opentelemetry/resources';
@@ -77,6 +80,17 @@ context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
 propagation.setGlobalPropagator(new W3CTraceContextPropagator());
 export const loggerProvider = createLoggerProvider(process.env);
 logs.setGlobalLoggerProvider(loggerProvider);
+{%- if not azure %}
+
+// Keep export delays inside the ten-second response budget even after an eight-second database timeout.
+export const flushLogs = async (): Promise<void> => {
+  try {
+    await callWithTimeout(loggerProvider.forceFlush(), 500);
+  } catch {
+    console.error('OpenTelemetry log flush failed or timed out.');
+  }
+};
+{%- endif %}
 
 // Logs carry the caller's trace and span ids when the request has a traceparent header, in any casing.
 export const traceContext = (headers: Headers): Context =>

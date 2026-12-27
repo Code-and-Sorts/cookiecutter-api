@@ -19,6 +19,11 @@ The standard environment variables pick where the records go:
 | `OTEL_EXPORTER_OTLP_ENDPOINT` or `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` | {{ telemetry.otlp or 'An OTLP endpoint over HTTP/protobuf; `OTEL_EXPORTER_OTLP_HEADERS` and the other standard OTLP exporter settings apply' }} |
 | Neither | {{ telemetry.console }} |
 
+{% if cloud_service != 'Azure Function App' -%}
+The API allows up to 500 ms for {{ 'each synchronous OTLP log export' if language == 'dotnet' else 'the log flush before returning a response' }}.
+If the collector stalls, the response still goes out and some records may be lost.
+
+{% endif -%}
 {% if cloud_service == 'Azure Function App' -%}
 `host.json` sets `"telemetryMode": "OpenTelemetry"`, so the Functions host exports its own logs and traces with
 OpenTelemetry to the same places. {{ telemetry.azure }}

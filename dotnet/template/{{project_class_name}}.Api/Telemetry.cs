@@ -76,13 +76,10 @@ public static class Telemetry
                 {
                     logging.AddOtlpExporter((exporter, processor) =>
                     {
-                        // The other languages' exporters default to OTLP over HTTP; .NET's defaults to gRPC.
-                        if (string.IsNullOrEmpty(configuration["OTEL_EXPORTER_OTLP_PROTOCOL"]) && string.IsNullOrEmpty(configuration["OTEL_EXPORTER_OTLP_LOGS_PROTOCOL"]))
-                        {
-                            exporter.Protocol = OtlpExportProtocol.HttpProtobuf;
-                        }
+                        ConfigureOtlp(exporter, configuration);
 {%- if not azure %}
-                        // {{ 'Lambda freezes the process' if aws else 'Cloud Run functions throttle the CPU' }} once a request ends, so records are sent as they are written.
+                        // Serverless hosts can suspend the process as soon as the response is sent.
+                        exporter.TimeoutMilliseconds = Math.Min(exporter.TimeoutMilliseconds, 500);
                         processor.ExportProcessorType = ExportProcessorType.Simple;
 {%- endif %}
                     });
@@ -95,6 +92,34 @@ public static class Telemetry
         telemetry.UseFunctionsWorkerDefaults();
 {%- endif %}
         return services;
+    }
+
+    // AddOtlpExporter reads the general OTLP settings but ignores the logs-specific overrides.
+    private static void ConfigureOtlp(OtlpExporterOptions exporter, IConfiguration configuration)
+    {
+        if (configuration["OTEL_EXPORTER_OTLP_LOGS_ENDPOINT"] is { Length: > 0 } endpoint)
+        {
+            exporter.Endpoint = new Uri(endpoint);
+        }
+        var protocol = configuration["OTEL_EXPORTER_OTLP_LOGS_PROTOCOL"];
+        if (string.IsNullOrEmpty(protocol))
+        {
+            protocol = configuration["OTEL_EXPORTER_OTLP_PROTOCOL"];
+        }
+        exporter.Protocol = string.Equals(protocol, "grpc", StringComparison.OrdinalIgnoreCase)
+            ? OtlpExportProtocol.Grpc : OtlpExportProtocol.HttpProtobuf;
+        if (configuration["OTEL_EXPORTER_OTLP_LOGS_HEADERS"] is { Length: > 0 } headers)
+        {
+            exporter.Headers = headers;
+        }
+        if (int.TryParse(configuration["OTEL_EXPORTER_OTLP_LOGS_TIMEOUT"], out var timeout) && timeout > 0)
+        {
+            exporter.TimeoutMilliseconds = timeout;
+        }
+        if (Enum.TryParse<OtlpExportCompression>(configuration["OTEL_EXPORTER_OTLP_LOGS_COMPRESSION"], true, out var compression))
+        {
+            exporter.Compression = compression;
+        }
     }
 {%- if aws %}
 
