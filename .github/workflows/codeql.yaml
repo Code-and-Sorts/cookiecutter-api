@@ -99,10 +99,11 @@ jobs:
           config: |
             paths: ${{ matrix.cloud.slug == 'azure' && '[KittenClaws, .github/scripts, tests, .claude/skills]' || '[KittenClaws]' }}
 
-      - name: Build all Go packages
+      # CodeQL traces *_test.go files only when the manual build uses go test.
+      - name: Compile Go packages and tests
         if: matrix.project.template == 'go'
         working-directory: KittenClaws
-        run: go build ./...
+        run: go test -c -o /dev/null ./...
 
       - name: Build .NET solution
         if: matrix.project.template == 'dotnet'
