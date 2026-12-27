@@ -1,0 +1,89 @@
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "23 5 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  analyze:
+    name: Analyze ${{ matrix.language }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, csharp, javascript-typescript, python]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:${{ matrix.language }}
+
+  analyze-go:
+    name: Analyze Go / ${{ matrix.cloud.slug }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        cloud:
+          - name: Azure Function App
+            slug: azure
+          - name: AWS Lambda
+            slug: aws
+          - name: GCP Cloud Function
+            slug: gcp
+    steps:
+      - uses: actions/checkout@v7
+
+      # Go cannot parse the Copier expressions in go/template/go.mod.
+      - name: Render Go project
+        uses: ./.github/actions/setup-copier-template
+        with:
+          template-language: go
+          template-cloud-service: ${{ matrix.cloud.name }}
+          resources-fixture: edge
+
+      - uses: ./.github/actions/setup-runtime
+        with:
+          language: go
+          cloud-service: ${{ matrix.cloud.name }}
+
+      - name: Install dependencies
+        working-directory: KittenClaws
+        run: make install
+
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: go
+          build-mode: manual
+          source-root: KittenClaws
+
+      - name: Build all Go packages
+        working-directory: KittenClaws
+        run: go build ./...
+
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:go/cloud:${{ matrix.cloud.slug }}
+
+      # Alert locations refer to rendered files that are absent from the Git tree.
+      - name: Save scanned Go source
+        uses: actions/upload-artifact@v7
+        with:
+          name: codeql-go-${{ matrix.cloud.slug }}
+          path: KittenClaws/**/*.go
+          retention-days: 7

@@ -50,6 +50,17 @@ Before you submit a pull request, check that it meets these guidelines:
 
 3. Each template targets the newest runtime that Azure Functions, Cloud Run functions and AWS Lambda all support, set once in `runtime_versions` in `copier.yml`, and CI tests against it. Check https://github.com/Code-and-Sorts/cookiecutter-api/pulls and make sure that the tests pass for all supported runtime versions.
 
+## CodeQL scans
+
+The [CodeQL workflow](.github/workflows/codeql.yaml) requires GitHub's advanced setup.
+When enabling it, switch off default setup in the repository's Code Security settings
+so GitHub accepts the workflow's uploads. Run the workflow on `main` and check that
+all four repository scans and all three Go scans report results.
+
+Go alerts point to generated files. Download the matching `codeql-go-<cloud>` artifact
+from the workflow run within seven days to see the exact source. To reproduce it later,
+render the same commit with the `edge` fixture and the cloud named in the job.
+
 ## Add a New Test
 
 When fixing a bug or adding features, it's good practice to add a test to demonstrate your fix or new feature behaves as expected. These tests should focus on one tiny bit of functionality and prove changes are correct.
