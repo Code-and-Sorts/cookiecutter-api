@@ -346,7 +346,7 @@ infra_tools:
   type: yaml
   when: false
   default:
-    terraform: "1.16.5"
+    terraform: "1.17.3"
     atmos: "1.236.0"
 
 infra_cloud:
