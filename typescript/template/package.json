@@ -98,7 +98,7 @@
     "prettier": "^3.10.3",
     "ts-jest": "^29.4.15",
     "tsc-alias": "^1.9.12",
-    "typescript": "^6.0.3",
+    "typescript": "^7.1.2",
     "typescript-eslint": "^8.77.0"
   },
   "author": "{{author}}",
