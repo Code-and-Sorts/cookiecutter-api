@@ -50,7 +50,11 @@ Paths are relative to the Function App host (`http://localhost:7071` when runnin
 {%- endif %}
 {%- if cloud_service == 'GCP Cloud Function' %}
 
+{% if include_infrastructure -%}
+{% include 'shared/_README.gateway.gcp.md' -%}
+{% else -%}
 Paths are relative to the function URL (`http://localhost:8080` when running locally). Methods that are not enabled for a resource return `405 Method Not Allowed`, and unknown endpoints return `404 Not Found`.
+{% endif -%}{{ "\n" }}
 {%- endif %}
 {%- if cloud_service == 'AWS Lambda' %}
 
@@ -284,6 +288,10 @@ Resources that use the same container share its records: there is no type discri
 
 5. Deploy
 
+{%- if include_infrastructure %}
+
+    Follow [Deploy with the infrastructure](#deploy-with-the-infrastructure) to publish the function and gateway together.
+{% else %}
     ```console
     gcloud functions deploy {{ project_endpoint }} --gen2 --runtime=dotnet{{ runtime.dotnet }} --trigger-http --no-allow-unauthenticated --entry-point={{ project_class_name }}.Api.Function --source={{ project_class_name }}.Api --set-env-vars=GCP_PROJECT_ID=<project-id>
     ```
@@ -295,6 +303,7 @@ Resources that use the same container share its records: there is no type discri
     ```console
     curl -H "Authorization: Bearer $(gcloud auth print-identity-token)" <function-url>/{{ resources[0].endpoint }}{% if 'list' not in resources[0].operations %}/<id>{% endif %}
     ```
+{% endif %}
 {%- endif %}
 {%- if cloud_service == 'AWS Lambda' %}
 

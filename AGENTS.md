@@ -149,7 +149,8 @@ Every language and cloud must generate the same HTTP behaviour; change all four 
   anonymous health function; with `include_infrastructure`, an API Management API key (`x-api-key`) instead, health
   open, and API Management calls the app with an Entra ID token (App Service authentication), so the functions'
   auth level is `function_auth_level` (`anonymous`). AWS: API Gateway API keys (`x-api-key`, SAM usage plan), health exempt. GCP: IAM
-  invoker (deployed with `--no-allow-unauthenticated`); the one function means health needs the token too.
+  invoker on the function, including health. With infrastructure the gateway supplies the identity token,
+  resource routes require `x-api-key` and health is open at the gateway.
 - `?limit=` on list is honoured everywhere; a missing, non-numeric or non-positive limit means 100, and more than
   1000 means 1000.
 - A failing database yields the generic 500 within 10 seconds: database calls use a per-request deadline or
@@ -209,9 +210,9 @@ Per language: the bootstrap, the `run-emulator` recipe or TypeScript package scr
 
 ### Infrastructure
 
-`include_infrastructure` (asked only for Azure until GCP and AWS land) renders `infra/`, an Atmos project, and
+`include_infrastructure` (asked for Azure and GCP) renders `infra/`, an Atmos project, and
 `.github/workflows/deploy.yml` (OIDC login; plans the first stack on pull requests, deploys every stack in order on
-`main`, then publishes the code with Core Tools or pushes the image to the registry, through `infra/scripts/`).
+`main`, publishing with Core Tools or the registry on Azure and through Terraform and Cloud Build on GCP).
 
 - **Stacks are the same shape on every cloud.** One Atmos component, `api`, with cloud-neutral variables: `name`,
   `stage`, `region`, `tags`, `network`, `compute` (`hosting`, `sku`, `runtime`, scaling, `app_settings`),
@@ -252,6 +253,11 @@ Per language: the bootstrap, the `run-emulator` recipe or TypeScript package scr
   AVM naming module (`Azure/avm-utl-naming/azure`): `name_unique` where Azure needs a globally unique name, and
   `role_naming` (one call per role) for a type the component creates more than once. Each part of the stack has its
   own resource group, named by its role: `network`, `monitoring`, `data`, `app` and `gateway`.
+- **GCP:** API Gateway requires an API key except for optional health. Its service account calls the IAM-protected
+  Cloud Run function. The function uses Direct VPC egress and Private Google Access, and a conditional IAM grant
+  limits Firestore access to its stage's named database. Collections appear on first write. Keep the function source
+  list in `shared/infra/scripts/gcp/prepare-function.sh` in sync with each language. Terraform packages it and
+  deploys the code during apply. The GCS backend uses Atmos workspaces per stage.
 - **Data is never destroyed by a plan.** Every resource holding data (the database, its containers or tables, and
   storage) has `lifecycle { prevent_destroy = true }` on every stack, and TFLint's rule for it stays on; Terraform
   deletes a cloud lock before the resource it guards, so a lock only stops deletes from outside Terraform.
@@ -337,7 +343,7 @@ To add a new cloud provider to an existing language template:
 | `resources` | REST resources to generate | see [Resources](#resources) |
 | `author` | Project author | `"Your Name"` |
 | `open_source_license` | License type | `"MIT license"` |
-| `include_infrastructure` | Generate `infra/` and the deploy workflow (Azure for now) | `false` |
+| `include_infrastructure` | Generate `infra/` and the deploy workflow (Azure and GCP) | `false` |
 | `infra_region`, `infra_compute_hosting`, `infra_compute_sku`, `infra_database_capacity`, `infra_database_throughput`, `infra_gateway_sku`, `infra_gateway_capacity`, `infra_admin_email` | Defaults for every stack | `"eastus"`, `"flex_consumption"`, `"FC1"`, `"serverless"`, `400`, `"Developer"`, `1`, `"admin@example.com"` |
 | `infra_environments` | Stacks, each `{name, ...overrides}` | `[{name: dev}, {name: prod}]` |
 

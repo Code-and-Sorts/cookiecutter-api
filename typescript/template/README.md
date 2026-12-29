@@ -37,7 +37,11 @@ Deployed with [the infrastructure](#deploy-with-the-infrastructure), every route
 Every route{% if health_endpoint %} except `/api/{{ health_endpoint }}`{% endif %} uses `authLevel: 'function'`, so deployed calls need a function key (`x-functions-key` header or `code` query parameter).
 {%- endif %}
 {%- elif cloud_service == 'GCP Cloud Function' -%}
+{% if include_infrastructure -%}
+{% include 'shared/_README.gateway.gcp.md' -%}
+{% else -%}
 Paths are relative to the function URL (for example `https://<region>-<project>.cloudfunctions.net/{{ project_endpoint }}`, or `http://localhost:8080` locally). The deployed function is not public; see [Deploy](#deploy) for calling it.
+{% endif -%}{{ "\n" }}
 {%- else -%}
 Paths are relative to the API Gateway stage URL (for example `https://<api-id>.execute-api.<region>.amazonaws.com/Prod`, or `http://127.0.0.1:3000` with `sam local start-api`). Every route{% if health_endpoint %} except `/{{ health_endpoint }}`{% endif %} requires an API key sent as `x-api-key: <value>`; see [Deploy](#deploy) for reading it.
 {%- endif %}{{ "\n" }}
@@ -270,6 +274,9 @@ yarn build
 func azure functionapp publish <function-app-name>
 ```
 {%- elif cloud_service == 'GCP Cloud Function' -%}
+{% if include_infrastructure -%}
+Follow [Deploy with the infrastructure](#deploy-with-the-infrastructure) to publish the function and gateway together.
+{% else %}
 Deploy the `api` entry point with the Node.js {{ runtime.node }} runtime. Cloud Build installs the dependencies and runs `yarn build`:
 
 ```console
@@ -292,6 +299,7 @@ The function is not public. Grant callers the Cloud Run Invoker role (`gcloud fu
 curl -H "Authorization: Bearer $(gcloud auth print-identity-token)" \
   https://<region>-<project>.cloudfunctions.net/{{ project_endpoint }}/{{ resources[0].endpoint }}{% if 'list' not in resources[0].operations %}/<id>{% endif %}
 ```
+{% endif %}
 {%- else -%}
 `template.yaml` defines the Lambda function (Node.js {{ runtime.node }}, `nodejs{{ runtime.node }}.x`), one API Gateway route per generated operation, and one DynamoDB table per container.
 

@@ -341,6 +341,26 @@ infra_clouds:
             max_capacity: 10
           Premium:
             max_capacity: 31
+    GCP Cloud Function:
+      name: Google Cloud
+      slug: gcp
+      region: us-central1
+      compute:
+        default: cloud_run_function
+        hostings:
+          cloud_run_function:
+            sku: 512Mi
+            skus: "^(256Mi|512Mi|1Gi|2Gi|4Gi|8Gi)\\Z"
+            container: false
+      database:
+        default: serverless
+        capacities:
+          serverless: {}
+      gateway:
+        default: standard
+        skus:
+          standard:
+            max_capacity: 1
 
 infra_tools:
   type: yaml
@@ -548,6 +568,11 @@ infra_azure_dir:
   type: str
   when: false
   default: "{{ 'infra' if include_infrastructure and infra_cloud.slug == 'azure' else '' }}"
+
+infra_gcp_dir:
+  type: str
+  when: false
+  default: "{{ 'infra' if include_infrastructure and infra_cloud.slug == 'gcp' else '' }}"
 
 infra_containers:
   type: bool

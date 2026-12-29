@@ -1,0 +1,5 @@
+infra_environments:
+  - name: dev
+  - name: prod
+    region: us-east1
+    compute_sku: 2Gi

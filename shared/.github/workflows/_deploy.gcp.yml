@@ -1,0 +1,22 @@
+{%- if language == 'python' %}
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "{{ runtime.python }}"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.2.0
+        with:
+          version: "{{ runtime.uv }}"
+{%- elif language == 'go' %}
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+{%- endif %}
+
+      - name: Prepare the function source for Cloud Build
+        run: bash infra/scripts/prepare-function.sh
+        shell: bash

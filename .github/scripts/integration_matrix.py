@@ -18,7 +18,11 @@ def pick(options: list[str], choice: str) -> list[str]:
 
 def main() -> None:
     env = os.environ
-    container_clouds = default("infra_clouds")
+    container_clouds = {
+        cloud
+        for cloud, config in default("infra_clouds").items()
+        if any(host["container"] for host in config["compute"]["hostings"].values())
+    }
     fixtures = (
         ["multi"]
         if env["FIXTURE"] == "multi"
@@ -40,7 +44,7 @@ def main() -> None:
     ]
     if not include:
         raise SystemExit(
-            "No job matches; only clouds with infrastructure run in a container."
+            "No job matches; only clouds with container hosting run in a container."
         )
     matrix = json.dumps({"include": include}, separators=(",", ":"))
     print(f"Matrix: {matrix}")

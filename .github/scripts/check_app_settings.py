@@ -40,8 +40,12 @@ def is_read(name: str, text: str) -> bool:
         return True
     if name.startswith("ConnectionStrings__"):
         return f'"{name.removeprefix("ConnectionStrings__")}"' in text
-    prefix, _, suffix = name.rpartition("_")
-    return f'"{prefix}_"' in text and f'"{suffix}"' in text
+    # .NET concatenates a constant prefix and a container key which may itself contain underscores.
+    return any(
+        f'"{name[:i + 1]}"' in text and f'"{name[i + 1:]}"' in text
+        for i, char in enumerate(name)
+        if char == "_"
+    )
 
 
 def main() -> None:

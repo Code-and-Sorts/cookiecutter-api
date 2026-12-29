@@ -70,9 +70,9 @@ rendered with two resources (`Cat` and `Dog`) and republished on every push to `
 
 ### Supported infrastructure
 
-`include_infrastructure` works with every language. Each cloud deploys the same shape: a public API gateway with
-API keys, private compute, a private database and the network between them. A stack can pick any tier below;
-the defaults are what a stack gets unless it overrides them.
+`include_infrastructure` works with every language on Azure and Google Cloud. Both use the same Atmos
+stack layout, a public gateway with API keys, authenticated compute and a database accessed through
+a service identity. Each stack can override the defaults below.
 
 #### <img src="./.docs/imgs/azure.svg" height="18"> Azure ✅
 
@@ -138,9 +138,19 @@ that only has a private endpoint.
 
 Planned: Lambda, DynamoDB and API Gateway with the same stacks.
 
-#### <img src="./.docs/imgs/google-cloud.svg" height="18"> GCP 🚧
+#### <img src="./.docs/imgs/google-cloud.svg" height="18"> GCP ✅
 
-Planned: Cloud Run functions, Firestore and API Gateway with the same stacks.
+| Setting | Service | Default |
+| --- | --- | --- |
+| Region | Shared by the gateway, function and database | `us-central1` |
+| Compute | Cloud Run function (2nd gen), from 256 MiB to 8 GiB | `cloud_run_function`, `512Mi` |
+| Database | Firestore Native, one named database per stage | `serverless` |
+| Gateway | API Gateway with a restricted API key | `standard`, one automatically scaling gateway |
+
+API Gateway calls the function with a service account ID token. Resource routes require `x-api-key`
+and the optional health route is open. Direct calls to the function require IAM. The function uses
+Direct VPC egress and Private Google Access to reach Firestore. Its service account can read and
+write only the API database. Terraform publishes the source through Cloud Build and stores state in GCS.
 
 ---
 > [!NOTE]
@@ -198,7 +208,7 @@ Python app's logs itself, and Go, which has no Azure Monitor exporter, stays on 
 
 ### Infrastructure (Atmos and Terraform)
 
-Answer `include_infrastructure` (Azure for now; GCP and AWS follow with the same stacks) to get an
+Answer `include_infrastructure` (Azure or GCP) to get an
 `infra/` folder with [Atmos](https://atmos.tools/) stacks and a Terraform component, and a
 `.github/workflows/deploy.yml` that plans on pull requests and deploys every stack in order on `main`
 (OIDC only, no stored cloud keys). On Azure each stack deploys:
@@ -216,7 +226,7 @@ Answer `include_infrastructure` (Azure for now; GCP and AWS follow with the same
 
 The defaults, used by every stack unless it overrides them, are asked once. Their choices and defaults
 depend on the cloud (see [Supported infrastructure](#supported-infrastructure)) and are data in
-`infra_clouds` in `copier.yml`, so GCP and AWS add their own without new questions:
+`infra_clouds` in `copier.yml`.
 
 | Question | Sets |
 | --- | --- |
@@ -244,8 +254,20 @@ infra_environments:
     gateway_sku: Premium
 ```
 
-The component's Terraform tests plan against mocked providers (`terraform test`), so they run without an
-Azure account. The generated `infra/README.md` covers the one-time setup (state storage, the deployment
+On GCP the same `infra_environments` list can override region and function memory per stack.
+
+```yaml
+cloud_service: GCP Cloud Function
+include_infrastructure: true
+infra_environments:
+  - name: dev
+  - name: prod
+    region: us-east1
+    compute_sku: 2Gi
+```
+
+The component's Terraform tests plan against mocked providers (`terraform test`), so they run without a
+cloud account. The generated `infra/README.md` covers the one-time setup (state storage, the deployment
 identity and GitHub environments), running Atmos yourself and calling the API. This repository's CI renders,
 lints and tests the infrastructure for every language but never deploys it.
 
