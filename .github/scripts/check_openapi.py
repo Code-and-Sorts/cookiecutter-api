@@ -1,0 +1,71 @@
+"""Compare generated API contracts before linting one copy of each distinct document."""
+
+import json
+import subprocess
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import yaml
+from copier import run_copy
+
+from copier_config import REPOSITORY, default
+from render_template import FIXTURES
+
+
+def check_document(project: Path, cloud: str, infrastructure: bool) -> dict:
+    spec = yaml.safe_load((project / "openapi.yaml").read_text(encoding="utf-8"))
+    (packaged,) = project.rglob("openapi.json")
+    assert spec == json.loads(packaged.read_text(encoding="utf-8")), project
+    assert spec["openapi"].startswith("3.1."), project
+    credential = spec["components"]["securitySchemes"]["Credential"]
+    if cloud == "gcp" and not infrastructure:
+        assert credential["type"] == "http" and credential["scheme"] == "bearer", project
+    else:
+        key = "x-functions-key" if cloud == "azure" and not infrastructure else "x-api-key"
+        assert credential == {"type": "apiKey", "name": key, "in": "header"}, project
+    answers = yaml.safe_load((project / ".copier-answers.yml").read_text(encoding="utf-8"))
+    methods = {"list": "get", "get_by_id": "get", "create": "post", "update": "patch", "replace": "put", "delete": "delete"}
+    expected = set()
+    if health := answers.get("health_endpoint"):
+        expected.add((f"/{health}", "get"))
+    for resource in answers["resources"]:
+        for op in resource["operations"]:
+            suffix = "" if op in ("list", "create") else "/{id}"
+            expected.add((f"/{resource['endpoint']}{suffix}", methods[op]))
+    actual = {(path, key) for path, item in spec["paths"].items() for key in item if key != "parameters"}
+    assert expected == actual, (project, expected ^ actual)
+    return spec
+
+
+def main():
+    languages = yaml.safe_load((REPOSITORY / "copier.yml").read_text())["language"]["choices"]
+    with TemporaryDirectory() as output:
+        documents = []
+        for service, options in default("infra_clouds").items():
+            cloud = options["slug"]
+            for fixture, infra in [("single", False), ("multi", False), ("edge", False), ("single", True)]:
+                name = f"{cloud}-{fixture}{'-infra' if infra else ''}"
+                data = {"cloud_service": service, "include_infrastructure": infra}
+                if fixture != "single":
+                    data.update(yaml.safe_load((FIXTURES / f"{fixture}-resources.yml").read_text()))
+                reference = None
+                for language in languages.values():
+                    project = Path(output) / name / language
+                    run_copy(
+                        str(REPOSITORY), project, vcs_ref="HEAD", data={**data, "language": language},
+                        defaults=True, unsafe=True, quiet=True,
+                    )
+                    spec = check_document(project, cloud, infra)
+                    if reference is None:
+                        reference = spec
+                        documents.append(project / "openapi.yaml")
+                    else:
+                        assert spec == reference, f"{name} differs for {language}"
+        subprocess.run(
+            ["npx", "--yes", "@redocly/cli@2.99.0", "lint", "--extends=spec", *documents],
+            check=True,
+        )
+
+
+if __name__ == "__main__":
+    main()

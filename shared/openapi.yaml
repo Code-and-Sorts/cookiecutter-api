@@ -1,0 +1,174 @@
+{%- set direct_gcp = cloud_service == 'GCP Cloud Function' and not include_infrastructure -%}
+{%- set direct_azure = cloud_service == 'Azure Function App' and not include_infrastructure -%}
+{%- set methods = dict(list='get', create='post', get_by_id='get', update='patch', replace='put', delete='delete') -%}
+openapi: 3.1.2
+info:
+  title: {{ project_name | tojson }}
+  version: "1.0.0"
+  description: {{ project_description | tojson }}
+{%- if open_source_license != 'Not open source' %}
+  license:
+    name: {{ open_source_license | tojson }}
+    identifier: {{ {
+      'MIT license': 'MIT', 'BSD license': 'BSD-3-Clause', 'ISC license': 'ISC',
+      'Apache Software License 2.0': 'Apache-2.0', 'GNU General Public License v3': 'GPL-3.0-or-later'
+    }[open_source_license] }}
+{%- endif %}
+servers:
+  - url: "{{ '/api' if direct_azure else '.' }}"
+    description: Relative to the served document. For a local copy, supply the API base URL{% if cloud_service == 'Azure Function App' %} including /api{% elif cloud_service == 'AWS Lambda' %} including the stage{% endif %}.
+security:
+  - Credential: []
+tags:
+{%- if health_endpoint %}
+  - name: _system
+    description: Service availability
+{%- endif %}
+{%- for r in path_resources %}
+  - name: {{ r.name | tojson }}
+    description: Operations on {{ r.name }} records
+{%- endfor %}
+paths:
+{%- if health_endpoint %}
+  /{{ health_endpoint }}:
+    get:
+      operationId: getApiHealth
+      summary: Check service health
+      tags: [_system]
+{%- if not direct_gcp %}
+      security: []
+{%- endif %}
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+{%- endif %}
+{%- for r in path_resources %}
+{%- for item in [false, true] if (r.has_item if item else r.has_collection) %}
+  /{{ r.endpoint }}{{ '/{id}' if item else '' }}:
+{%- if item %}
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+{%- endif %}
+{%- for op, method in methods.items() if op in r.operations and (op not in ['list', 'create']) == item %}
+    {{ method }}:
+      operationId: {{ 'get' ~ r.name ~ 'ById' if op == 'get_by_id' else op ~ r.name }}
+      summary: {{ 'Get' if op == 'get_by_id' else op | capitalize }} {{ r.name }}{{ ' records' if op == 'list' else ' by ID' if item else '' }}
+      tags: [{{ r.name | tojson }}]
+{%- if op == 'list' %}
+      parameters:
+        - name: limit
+          in: query
+          description: Missing, invalid or nonpositive values use 100. Higher values are capped at 1000.
+          schema: {type: integer, minimum: 1, maximum: 1000, default: 100}
+{%- elif op in ['create', 'update', 'replace', 'delete'] %}
+      parameters:
+        - name: X-User-Id
+          in: header
+          description: Caller-supplied audit value, trimmed before validation. The value is unauthenticated.
+          schema: {type: string, maxLength: 256}
+{%- endif %}
+{%- if op in ['create', 'update', 'replace'] %}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/{{ op | capitalize }}.{{ r.name }}'
+{%- endif %}
+      responses:
+        "{{ 201 if op == 'create' else 200 }}":
+          description: {{ 'Created' if op == 'create' else 'Success' }}
+          content:
+            application/json:
+              schema:
+{%- if op == 'list' %}
+                type: array
+                items:
+                  $ref: '#/components/schemas/Record.{{ r.name }}'
+{%- elif op == 'delete' %}
+                type: object
+                additionalProperties: false
+                required: [message]
+                properties:
+                  message: {type: string}
+{%- else %}
+                $ref: '#/components/schemas/Record.{{ r.name }}'
+{%- endif %}
+{%- if op in ['create', 'update', 'replace', 'delete'] %}
+        "400":
+          $ref: '#/components/responses/InvalidRequest'
+{%- endif %}
+{%- if item %}
+        "404":
+          $ref: '#/components/responses/NotFound'
+{%- endif %}
+        "{{ '401' if cloud_service == 'Azure Function App' else '403' }}":
+          description: The platform rejected the credential
+        "500":
+          $ref: '#/components/responses/InternalError'
+{%- endfor %}
+{%- endfor %}
+{%- endfor %}
+components:
+  securitySchemes:
+    Credential:
+{%- if direct_gcp %}
+      type: http
+      scheme: bearer
+      description: Google identity token for the function
+{%- else %}
+      type: apiKey
+      in: header
+      name: {{ 'x-functions-key' if direct_azure else 'x-api-key' }}
+{%- endif %}
+  responses:
+{%- for key, desc in [('InvalidRequest','Invalid input'),('NotFound','Record not found'),('InternalError','Internal error')] %}
+    {{ key }}:
+      description: {{ desc }}
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+{%- endfor %}
+  schemas:
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required: [errorMessage]
+      properties:
+        errorMessage: {type: string}
+{%- if health_endpoint %}
+    Health:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: {type: string, const: ok}
+{%- endif %}
+{%- for r in path_resources %}
+{%- if r.has_dto %}
+    Record.{{ r.name }}:
+      type: object
+      additionalProperties: false
+      required: [id, name, createdTimestamp, updatedTimestamp]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string, minLength: 1}
+        createdTimestamp: {type: string, format: date-time}
+        updatedTimestamp: {type: string, format: date-time}
+        createdBy: {type: string}
+        updatedBy: {type: string}
+{%- endif %}
+{%- for operation in ['create', 'update', 'replace'] if operation in r.operations %}
+{%- set request %}{% include 'shared/_request_schema.json' %}{% endset %}
+    {{ operation | capitalize }}.{{ r.name }}:
+{{ request | from_json | to_nice_yaml(indent=2) | trim | indent(6, first=true) }}
+{%- endfor %}
+{%- endfor %}
