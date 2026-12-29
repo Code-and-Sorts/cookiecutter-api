@@ -46,6 +46,7 @@ run "function_and_gateway" {
       google_cloudfunctions2_function.api.build_config[0].entry_point == "api" &&
       google_cloudfunctions2_function.api.service_config[0].environment_variables["GCP_PROJECT_ID"] == "example-project" &&
       google_cloudfunctions2_function.api.service_config[0].environment_variables["FIRESTORE_DATABASE"] == google_firestore_database.this["kittens"].name &&
+      google_cloudfunctions2_function.api.service_config[0].environment_variables["OTEL_RESOURCE_ATTRIBUTES"] == "deployment.environment.name=dev,cloud.region=us-central1,cloud.platform=gcp_cloud_functions" &&
       google_compute_subnetwork.api.private_ip_google_access &&
       google_cloudfunctions2_function.api.service_config[0].direct_vpc_egress == "VPC_EGRESS_ALL_TRAFFIC"
     )

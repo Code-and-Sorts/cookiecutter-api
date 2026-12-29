@@ -95,12 +95,19 @@ resource "google_cloudfunctions2_function" "api" {
       subnetwork = google_compute_subnetwork.api.name
     }
 
-    environment_variables = {
+    environment_variables = merge({
       for key, value in var.compute.app_settings : key => templatestring(value, {
         project_id    = local.project_id
         database_name = google_firestore_database.this[var.name].name
       })
-    }
+      }, {
+      OTEL_SERVICE_NAME = var.name
+      OTEL_RESOURCE_ATTRIBUTES = join(",", [
+        "deployment.environment.name=${var.stage}",
+        "cloud.region=${var.region}",
+        "cloud.platform=gcp_cloud_functions",
+      ])
+    })
   }
 
   depends_on = [google_project_iam_member.build, google_project_iam_member.source, google_project_iam_member.database]
