@@ -309,6 +309,10 @@ Dependency management is handled using [Go Modules](https://go.dev/ref/mod), ens
     This command builds the Go binary using SAM and starts the local API Gateway, where you can interact with your API endpoints. The local API does not enforce API keys.
 
 5. Deploy to AWS
+{%- if include_infrastructure %}
+
+    Follow [Deploy with the infrastructure](#deploy-with-the-infrastructure). SAM is used for local runs.
+{%- else %}
 
     ```console
     sam build
@@ -321,6 +325,7 @@ Dependency management is handled using [Go Modules](https://go.dev/ref/mod), ens
     aws apigateway get-api-key --api-key <ApiKeyId> --include-value --query value --output text
     curl -H "x-api-key: <value>" https://<api-id>.execute-api.<region>.amazonaws.com/Prod/{{ resources[0].endpoint }}{% if 'list' not in resources[0].operations %}/<id>{% endif %}
     ```
+{%- endif %}
 {%- endif %}
 
 {{ {'GCP Cloud Function': 7, 'AWS Lambda': 6}.get(cloud_service, 5) }}. Thunderclient

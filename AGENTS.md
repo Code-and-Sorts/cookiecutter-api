@@ -210,9 +210,10 @@ Per language: the bootstrap, the `run-emulator` recipe or TypeScript package scr
 
 ### Infrastructure
 
-`include_infrastructure` (asked for Azure and GCP) renders `infra/`, an Atmos project, and
+`include_infrastructure` (asked for every cloud) renders `infra/`, an Atmos project, and
 `.github/workflows/deploy.yml` (OIDC login; plans the first stack on pull requests, deploys every stack in order on
-`main`, publishing with Core Tools or the registry on Azure and through Terraform and Cloud Build on GCP).
+`main`). Azure publishes with Core Tools or the registry. Terraform publishes the code through Cloud Build
+on GCP and a Lambda ZIP on AWS.
 
 - **Stacks are the same shape on every cloud.** One Atmos component, `api`, with cloud-neutral variables: `name`,
   `stage`, `region`, `tags`, `network`, `compute` (`hosting`, `sku`, `runtime`, scaling, `app_settings`),
@@ -258,6 +259,11 @@ Per language: the bootstrap, the `run-emulator` recipe or TypeScript package scr
   limits Firestore access to its stage's named database. Collections appear on first write. Keep the function source
   list in `shared/infra/scripts/gcp/prepare-function.sh` in sync with each language. Terraform packages it and
   deploys the code during apply. The GCS backend uses Atmos workspaces per stage.
+- **AWS:** Terraform packages the Lambda code staged by `shared/infra/scripts/aws/prepare-function.sh`.
+  The regional REST API sends proxy events to a shared handler or one per operation in .NET. The SAM template
+  and Atmos catalog share the .NET handler names from `dotnet/_aws.jinja`. Keep SAM for local runs.
+  The Lambda role can read and write only the API's DynamoDB tables through the gateway VPC endpoint.
+  Table names are stage-specific and resolved in `compute.app_settings` from `tables`. State uses S3 native locking.
 - **Data is never destroyed by a plan.** Every resource holding data (the database, its containers or tables, and
   storage) has `lifecycle { prevent_destroy = true }` on every stack, and TFLint's rule for it stays on; Terraform
   deletes a cloud lock before the resource it guards, so a lock only stops deletes from outside Terraform.
@@ -343,7 +349,7 @@ To add a new cloud provider to an existing language template:
 | `resources` | REST resources to generate | see [Resources](#resources) |
 | `author` | Project author | `"Your Name"` |
 | `open_source_license` | License type | `"MIT license"` |
-| `include_infrastructure` | Generate `infra/` and the deploy workflow (Azure and GCP) | `false` |
+| `include_infrastructure` | Generate `infra/` and the deploy workflow (all clouds) | `false` |
 | `infra_region`, `infra_compute_hosting`, `infra_compute_sku`, `infra_database_capacity`, `infra_database_throughput`, `infra_gateway_sku`, `infra_gateway_capacity`, `infra_admin_email` | Defaults for every stack | `"eastus"`, `"flex_consumption"`, `"FC1"`, `"serverless"`, `400`, `"Developer"`, `1`, `"admin@example.com"` |
 | `infra_environments` | Stacks, each `{name, ...overrides}` | `[{name: dev}, {name: prod}]` |
 

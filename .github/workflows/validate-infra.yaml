@@ -40,6 +40,7 @@ jobs:
         cloud-service:
           - "Azure Function App"
           - "GCP Cloud Function"
+          - "AWS Lambda"
         fixture:
           - single
           - edge
@@ -76,14 +77,16 @@ jobs:
           install-wrapper: false
 
       - name: Set up the function build tools
-        if: matrix.cloud-service == 'GCP Cloud Function' && (matrix.template-type == 'python' || matrix.template-type == 'go')
+        if: >-
+          matrix.cloud-service == 'AWS Lambda' ||
+          (matrix.cloud-service == 'GCP Cloud Function' && (matrix.template-type == 'python' || matrix.template-type == 'go'))
         uses: ./.github/actions/setup-runtime
         with:
           language: ${{ matrix.template-type }}
           cloud-service: ${{ matrix.cloud-service }}
 
-      - name: Prepare the function source for Cloud Build
-        if: matrix.cloud-service == 'GCP Cloud Function'
+      - name: Prepare the function package
+        if: matrix.cloud-service == 'AWS Lambda' || matrix.cloud-service == 'GCP Cloud Function'
         working-directory: KittenClaws
         run: bash infra/scripts/prepare-function.sh
         shell: bash

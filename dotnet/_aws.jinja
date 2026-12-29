@@ -1,0 +1,12 @@
+{% macro handler(project, name, operation) -%}
+{%- set method = {
+  'list': 'Get' ~ name ~ 'List',
+  'get_by_id': 'Get' ~ name,
+  'create': 'Create' ~ name,
+  'update': 'Update' ~ name,
+  'replace': 'Replace' ~ name,
+  'delete': 'Delete' ~ name,
+  'health': 'Health',
+}[operation] -%}
+{{ project }}.Api::{{ project }}.Api.Functions.{{ name }}Functions_{{ method }}_Generated::{{ method }}
+{%- endmacro %}

@@ -11,7 +11,7 @@
 {%- endraw %}
 {%- endif %}
 {%- endmacro %}
-{%- macro setup(plan=false) %}
+{%- macro setup(region, plan=false) %}
       - name: Check out
         uses: actions/checkout@v7
 {%- if azure %}
@@ -36,6 +36,15 @@
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
 {%- endraw %}
           service_account: {{ '${{ vars.GCP_PLAN_SERVICE_ACCOUNT }}' if plan else '${{ vars.GCP_SERVICE_ACCOUNT }}' }}
+{%- elif cloud_service == 'AWS Lambda' %}
+{%- set prepare %}{% include 'shared/.github/workflows/_deploy.aws.yml' %}{% endset %}
+{{- prepare.rstrip() }}
+
+      - name: Log in to AWS
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-region: {{ region }}
+          role-to-assume: {{ '${{ vars.AWS_PLAN_ROLE_ARN }}' if plan else '${{ vars.AWS_DEPLOY_ROLE_ARN }}' }}
 {%- endif %}
 {%- raw %}
 
@@ -87,7 +96,7 @@ jobs:
       cancel-in-progress: false
 {{- credentials() }}
     steps:
-{{- setup(plan=true) }}
+{{- setup(path_environments[0].region, plan=true) }}
 
       - name: Plan
         run: atmos terraform plan api -s {{ stacks[0] }}
@@ -105,7 +114,7 @@ jobs:
       cancel-in-progress: false
 {{- credentials() }}
     steps:
-{{- setup() }}
+{{- setup(path_environments[loop.index0].region) }}
 
       - name: Deploy infrastructure
         run: atmos terraform deploy api -s {{ stack }}

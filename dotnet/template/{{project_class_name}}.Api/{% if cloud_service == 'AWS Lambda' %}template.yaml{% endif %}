@@ -1,3 +1,4 @@
+{%- from 'dotnet/_aws.jinja' import handler -%}
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: {{project_description}}
@@ -37,7 +38,7 @@ Resources:
   Get{{ cn }}Function:
     Type: AWS::Serverless::Function
     Properties:
-      Handler: {{project_class_name}}.Api::{{project_class_name}}.Api.Functions.{{ cn }}Functions_Get{{ cn }}_Generated::Get{{ cn }}
+      Handler: {{ handler(project_class_name, cn, 'get_by_id') }}
       CodeUri: ./
       Environment:
         Variables:
@@ -56,7 +57,7 @@ Resources:
   Get{{ cn }}ListFunction:
     Type: AWS::Serverless::Function
     Properties:
-      Handler: {{project_class_name}}.Api::{{project_class_name}}.Api.Functions.{{ cn }}Functions_Get{{ cn }}List_Generated::Get{{ cn }}List
+      Handler: {{ handler(project_class_name, cn, 'list') }}
       CodeUri: ./
       Environment:
         Variables:
@@ -75,7 +76,7 @@ Resources:
   Create{{ cn }}Function:
     Type: AWS::Serverless::Function
     Properties:
-      Handler: {{project_class_name}}.Api::{{project_class_name}}.Api.Functions.{{ cn }}Functions_Create{{ cn }}_Generated::Create{{ cn }}
+      Handler: {{ handler(project_class_name, cn, 'create') }}
       CodeUri: ./
       Environment:
         Variables:
@@ -94,7 +95,7 @@ Resources:
   Update{{ cn }}Function:
     Type: AWS::Serverless::Function
     Properties:
-      Handler: {{project_class_name}}.Api::{{project_class_name}}.Api.Functions.{{ cn }}Functions_Update{{ cn }}_Generated::Update{{ cn }}
+      Handler: {{ handler(project_class_name, cn, 'update') }}
       CodeUri: ./
       Environment:
         Variables:
@@ -113,7 +114,7 @@ Resources:
   Replace{{ cn }}Function:
     Type: AWS::Serverless::Function
     Properties:
-      Handler: {{project_class_name}}.Api::{{project_class_name}}.Api.Functions.{{ cn }}Functions_Replace{{ cn }}_Generated::Replace{{ cn }}
+      Handler: {{ handler(project_class_name, cn, 'replace') }}
       CodeUri: ./
       Environment:
         Variables:
@@ -132,7 +133,7 @@ Resources:
   Delete{{ cn }}Function:
     Type: AWS::Serverless::Function
     Properties:
-      Handler: {{project_class_name}}.Api::{{project_class_name}}.Api.Functions.{{ cn }}Functions_Delete{{ cn }}_Generated::Delete{{ cn }}
+      Handler: {{ handler(project_class_name, cn, 'delete') }}
       CodeUri: ./
       Environment:
         Variables:
@@ -152,7 +153,7 @@ Resources:
   HealthFunction:
     Type: AWS::Serverless::Function
     Properties:
-      Handler: {{project_class_name}}.Api::{{project_class_name}}.Api.Functions.HealthFunctions_Health_Generated::Health
+      Handler: {{ handler(project_class_name, 'Health', 'health') }}
       CodeUri: ./
       Events:
         Health:

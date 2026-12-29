@@ -1,0 +1,18 @@
+{%- include 'shared/.github/workflows/_prepare-runtime.yml' -%}
+{%- if language == 'typescript' %}
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: "{{ runtime.node }}.x"
+{%- elif language == 'dotnet' %}
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "{{ runtime.dotnet }}.x"
+{%- endif %}
+
+      - name: Prepare the Lambda package
+        run: bash infra/scripts/prepare-function.sh
+        shell: bash

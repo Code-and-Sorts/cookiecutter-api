@@ -15,6 +15,16 @@ terraform:
     gcs:
       bucket: {{ project_endpoint | replace('_', '-') }}-tfstate
       prefix: {{ project_endpoint }}/api
+{%- elif cloud_service == 'AWS Lambda' %}
+  backend_type: s3
+  backend:
+    s3:
+      bucket: {{ project_endpoint | replace('_', '-') }}-tfstate
+      region: {{ infra_region }}
+      key: {{ project_endpoint }}/api.tfstate
+      workspace_key_prefix: stacks
+      encrypt: true
+      use_lockfile: true
 {%- endif %}
 
 vars:

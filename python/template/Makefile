@@ -49,7 +49,7 @@ build-{{ project_class_name }}Function:
 	uv pip install --quiet --requirement "$(ARTIFACTS_DIR)/requirements.txt" --target "$(ARTIFACTS_DIR)" \
 		--python-platform x86_64-manylinux_2_34 --python-version {{ runtime.python }} --only-binary :all:
 	rm "$(ARTIFACTS_DIR)/requirements.txt"
-	find . \( -path './.*' -o -path './scripts' \) -prune -o \
+	find . \( -path './.*' -o -path './scripts'{% if include_infrastructure %} -o -path './infra'{% endif %} \) -prune -o \
 		-type f -name '*.py' ! -name '*_test.py' ! -name conftest.py -print | while read -r file; do \
 		mkdir -p "$(ARTIFACTS_DIR)/$$(dirname "$$file")" && cp "$$file" "$(ARTIFACTS_DIR)/$$file"; \
 	done
