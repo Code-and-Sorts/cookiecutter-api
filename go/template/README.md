@@ -55,7 +55,11 @@ The resource functions use function-level keys (pass `?code=<key>` or the `x-fun
 API Gateway passes the item id as the `{id}` path parameter (for example `/{{ resources[0].endpoint }}/{id}` in `template.yaml`). Every route{% if health_endpoint %} except `/{{ health_endpoint }}`{% endif %} requires an API key sent as `x-api-key: <value>`; step 5 of [Setup and Installation](#setup-and-installation) shows how to read it after deploying. `sam local start-api` does not enforce API keys. An API key identifies a caller but is not strong authentication; for that, add an IAM, Cognito or Lambda authorizer.
 {%- elif cloud_service == 'GCP Cloud Function' %}
 
+{% if include_infrastructure -%}
+{% include 'shared/_README.gateway.gcp.md' -%}
+{% else -%}
 The deployed function requires IAM: callers need the Cloud Run Invoker role and send `Authorization: Bearer $(gcloud auth print-identity-token)`.{% if health_endpoint %} The health check sits behind the same check, because the project exposes one function.{% endif %}
+{% endif -%}{{ "\n" }}
 {%- endif %}
 
 ### Responses
@@ -253,6 +257,10 @@ Dependency management is handled using [Go Modules](https://go.dev/ref/mod), ens
 
 6. Deploy to GCP
 
+{%- if include_infrastructure %}
+
+    Follow [Deploy with the infrastructure](#deploy-with-the-infrastructure) to publish the function and gateway together.
+{% else %}
     Deploy the `api` entry point as an HTTP Cloud Run function:
 
     ```console
@@ -273,6 +281,7 @@ Dependency management is handled using [Go Modules](https://go.dev/ref/mod), ens
     curl -H "Authorization: Bearer $(gcloud auth print-identity-token)" \
       https://<function-url>/{{ resources[0].endpoint }}{% if 'list' not in resources[0].operations %}/<id>{% endif %}
     ```
+{% endif %}
 {%- endif %}
 {%- if cloud_service == 'AWS Lambda' %}
 1. Install AWS SAM CLI

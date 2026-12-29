@@ -9,6 +9,12 @@ terraform:
       container_name: tfstate
       key: api.terraform.tfstate
       use_azuread_auth: true
+{%- elif cloud_service == 'GCP Cloud Function' %}
+  backend_type: gcs
+  backend:
+    gcs:
+      bucket: {{ project_endpoint | replace('_', '-') }}-tfstate
+      prefix: {{ project_endpoint }}/api
 {%- endif %}
 
 vars:

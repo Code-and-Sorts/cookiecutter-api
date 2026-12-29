@@ -1,6 +1,6 @@
 {%- set stacks = path_environments | map(attribute='name') | list -%}
 {%- set azure = cloud_service == 'Azure Function App' -%}
-{%- set outputs = ['app_name', 'app_hosting', 'container_registry', 'api_url'] + (['app_resource_group_name'] if azure else []) -%}
+{%- set outputs = ['app_name', 'app_hosting', 'container_registry', 'api_url', 'app_resource_group_name'] if azure else ['api_url'] -%}
 {%- macro credentials() %}
 {%- if azure %}
 {%- raw %}
@@ -11,7 +11,7 @@
 {%- endraw %}
 {%- endif %}
 {%- endmacro %}
-{%- macro setup() %}
+{%- macro setup(plan=false) %}
       - name: Check out
         uses: actions/checkout@v7
 {%- if azure %}
@@ -24,6 +24,18 @@
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 {%- endraw %}
+{%- elif cloud_service == 'GCP Cloud Function' %}
+{%- set prepare %}{% include 'shared/.github/workflows/_deploy.gcp.yml' %}{% endset %}
+{{- prepare.rstrip() }}
+{%- raw %}
+
+      - name: Log in to Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+{%- endraw %}
+          service_account: {{ '${{ vars.GCP_PLAN_SERVICE_ACCOUNT }}' if plan else '${{ vars.GCP_SERVICE_ACCOUNT }}' }}
 {%- endif %}
 {%- raw %}
 
@@ -75,7 +87,7 @@ jobs:
       cancel-in-progress: false
 {{- credentials() }}
     steps:
-{{- setup() }}
+{{- setup(plan=true) }}
 
       - name: Plan
         run: atmos terraform plan api -s {{ stacks[0] }}
@@ -97,11 +109,13 @@ jobs:
 
       - name: Deploy infrastructure
         run: atmos terraform deploy api -s {{ stack }}
+{%- if azure or health_endpoint %}
 
       - name: Read outputs
         id: infra
         run: bash infra/scripts/outputs.sh {{ outputs | join(' ') }}
         shell: bash
+{%- endif %}
 {%- if azure %}
 {%- set publish %}{% include 'shared/.github/workflows/_deploy.azure.yml' %}{% endset %}
 {{- publish.rstrip() }}

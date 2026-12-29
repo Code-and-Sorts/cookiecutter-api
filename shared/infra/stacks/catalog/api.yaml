@@ -50,6 +50,18 @@ components:
             CosmosDbContainerName_{{ c.container_class }}: "{{ c.container }}"
 {%- endfor %}
 {%- endif %}
+{%- elif cloud_service == 'GCP Cloud Function' %}
+{%- set runtime_name = 'node' if language == 'typescript' else language %}
+          runtime:
+            name: {{ 'nodejs' if language == 'typescript' else language }}
+            version: "{{ runtime[runtime_name] | replace('.', '') }}"
+            entry_point: {{ project_class_name ~ '.Api.Function' if language == 'dotnet' else 'api' }}
+          app_settings:
+            GCP_PROJECT_ID: "${project_id}"
+            FIRESTORE_DATABASE: "${database_name}"
+{%- for c in containers %}
+            FIRESTORE_COLLECTION_{{ c.env_key }}: "{{ c.container }}"
+{%- endfor %}
 {%- endif %}
         database:
           containers:

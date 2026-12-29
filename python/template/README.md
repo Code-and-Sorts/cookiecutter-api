@@ -107,7 +107,11 @@ API Gateway only forwards the routes declared in `template.yaml`: for any other 
 {%- endif %}
 {%- if cloud_service == 'GCP Cloud Function' %}
 
+{% if include_infrastructure -%}
+{% include 'shared/_README.gateway.gcp.md' -%}
+{% else -%}
 The function is deployed with `--no-allow-unauthenticated`, so callers need the Cloud Run Invoker role (`roles/run.invoker`) and must send `Authorization: Bearer $(gcloud auth print-identity-token)`.{% if health_endpoint %} The health check sits behind the same IAM check, because the project exposes a single function.{% endif %}
+{%- endif %}
 {%- endif %}
 
 If the database fails or cannot be reached, the request ends with that 500 within 8 seconds: every database call has a short timeout and a capped retry policy, and `utils/deadline.py` bounds each request's database work as a whole. A request that hits the deadline returns 500, but the write may still complete; retrying a create can therefore store a duplicate.{% if cloud_service == 'GCP Cloud Function' %} WSGI servers such as the Functions Framework are not told when a client disconnects, so an abandoned request keeps running until its database deadline.{% endif %}
@@ -303,6 +307,10 @@ Settings are read from environment variables (case-insensitive).
 
 6. Deploy to GCP
 
+{%- if include_infrastructure %}
+
+    Follow [Deploy with the infrastructure](#deploy-with-the-infrastructure) to publish the function and gateway together.
+{% else %}
     Cloud Run functions install dependencies from a `requirements.txt`. Generate it from `uv.lock` (it is gitignored, so regenerate it before every deploy):
 
     ```console
@@ -329,6 +337,7 @@ Settings are read from environment variables (case-insensitive).
     ```console
     curl -H "Authorization: Bearer $(gcloud auth print-identity-token)" https://<function-url>/{{ resources[0].endpoint }}{% if 'list' not in resources[0].operations %}/<id>{% endif %}
     ```
+{% endif %}
 {%- endif %}
 {% if cloud_service == 'AWS Lambda' -%}
 1. Install AWS SAM CLI

@@ -8,6 +8,8 @@ on:
       - shared/**
       - .github/workflows/validate-infra.yaml
       - .github/scripts/install_actionlint.sh
+      - .github/scripts/check_app_settings.py
+      - .github/actions/setup-runtime/**
       - .github/actions/setup-copier-template/**
     branches:
       - main
@@ -18,6 +20,8 @@ on:
       - shared/**
       - .github/workflows/validate-infra.yaml
       - .github/scripts/install_actionlint.sh
+      - .github/scripts/check_app_settings.py
+      - .github/actions/setup-runtime/**
       - .github/actions/setup-copier-template/**
 
 permissions:
@@ -35,6 +39,7 @@ jobs:
           - go
         cloud-service:
           - "Azure Function App"
+          - "GCP Cloud Function"
         fixture:
           - single
           - edge
@@ -69,6 +74,19 @@ jobs:
         with:
           atmos-version: ${{ env.ATMOS_VERSION }}
           install-wrapper: false
+
+      - name: Set up the function build tools
+        if: matrix.cloud-service == 'GCP Cloud Function' && (matrix.template-type == 'python' || matrix.template-type == 'go')
+        uses: ./.github/actions/setup-runtime
+        with:
+          language: ${{ matrix.template-type }}
+          cloud-service: ${{ matrix.cloud-service }}
+
+      - name: Prepare the function source for Cloud Build
+        if: matrix.cloud-service == 'GCP Cloud Function'
+        working-directory: KittenClaws
+        run: bash infra/scripts/prepare-function.sh
+        shell: bash
 
       - name: Check formatting
         run: terraform fmt -check -recursive -diff KittenClaws/infra

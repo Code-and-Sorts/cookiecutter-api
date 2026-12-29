@@ -19,7 +19,7 @@ infra/
 
 Run Atmos from `infra/`. The `api` component takes the same variables on every cloud: `name`, `stage`, `region`,
 `owner`, `network`, `compute` (`hosting`, `sku`, `runtime`, scaling, `app_settings`), `database` (`capacity`,
-`throughput`, `containers`, `databases`, `delete_lock`) and `gateway` (`sku`, `capacity`, `routes`, `health_endpoint`). Only their
+{% if cloud_service == 'Azure Function App' %}`throughput`, {% endif %}`containers`, `databases`, `delete_lock`) and `gateway` (`sku`, `capacity`, `routes`, `health_endpoint`). Only their
 values differ per cloud.
 
 ## Stacks
@@ -33,6 +33,7 @@ values differ per cloud.
 Change a stack's tiers in `stacks/deploy/<stage>.yaml`, or add a stack by copying one. `database.delete_lock`
 also stops deletes from outside Terraform, such as the portal, and is on by default for a stack named `prod`.
 
+{% if cloud_service == 'Azure Function App' -%}
 `database.databases` adds databases beside the API's own, which is named after the project and holds
 `database.containers`. Each has its own `containers` and `throughput` (default `database.throughput`) and shares the
 stack's capacity; the API only reads its own database. Each container has a `name` and a `partition_key`: one path
@@ -52,10 +53,10 @@ components:
                 - name: events
                   partition_key: ["/tenantId", "/userId"]
 ```
+{% endif -%}
 
 `.github/workflows/deploy.yml` plans `{{ stacks[0] }}` on pull requests, and on `main` deploys
-{% for s in stacks %}`{{ s }}`{{ ' then ' if not loop.last }}{% endfor %}: it applies the stack, publishes the code (or builds and
-pushes the container image){% if health_endpoint %} and calls the health check{% endif %}. Each stack is a GitHub environment
+{% for s in stacks %}`{{ s }}`{{ ' then ' if not loop.last }}{% endfor %}. Each job applies the stack and deploys the code{% if health_endpoint %}, then calls the health check{% endif %}. Each stack is a GitHub environment
 holding the deployment identity's variables (see the one-time setup below); add required reviewers to the stacks
 that need an approval.
 
@@ -64,6 +65,11 @@ that need an approval.
 With [Atmos](https://atmos.tools/install/) and Terraform installed and signed in to {{ infra_cloud.name }}:
 
 ```console
+{%- if cloud_service == 'GCP Cloud Function' %}
+export GOOGLE_PROJECT=your-project-id
+gcloud auth application-default login
+bash infra/scripts/prepare-function.sh
+{%- endif %}
 cd infra
 {%- if cloud_service == 'Azure Function App' %}
 export ARM_SUBSCRIPTION_ID=<subscription-id>
@@ -72,7 +78,7 @@ atmos terraform plan api -s {{ stacks[0] }}
 atmos terraform deploy api -s {{ stacks[0] }}
 ```
 
-Read the API URL and key, then call it:
+From the project root, read the API URL and key and call the gateway.
 
 ```console
 cd infra/components/terraform/api
@@ -102,10 +108,16 @@ terraform test -test-directory=tests/stacks -var-file=/tmp/{{ stacks[0] }}.tfvar
 
 ## Destroy
 
+{% if cloud_service == 'GCP Cloud Function' -%}
+The Firestore databases and source bucket have `lifecycle { prevent_destroy = true }`. Before a deliberate
+teardown, back up the data, apply with `database.delete_lock: false`, and empty the source bucket
+including object versions. Remove the lifecycle guards only in a temporary local checkout.
+{% else -%}
 The database, its containers and the storage account carry `lifecycle { prevent_destroy = true }`, so Terraform
 refuses any plan that would delete or replace them, including one that drops a container no resource uses any
 more. To tear a stack down on purpose, delete those `lifecycle` blocks in `components/terraform/api` in a local
-checkout, never in a commit, then:
+checkout, never in a commit.
+{% endif -%}
 
 ```console
 cd infra
@@ -113,6 +125,8 @@ atmos terraform destroy api -s <stage>
 ```
 {%- if cloud_service == 'Azure Function App' %}
 {%- set cloud_section %}{% include 'shared/infra/_README.azure.md' %}{% endset %}
+{%- elif cloud_service == 'GCP Cloud Function' %}
+{%- set cloud_section %}{% include 'shared/infra/_README.gcp.md' %}{% endset %}
+{%- endif %}
 
 {{ cloud_section.strip() }}
-{%- endif %}
