@@ -57,6 +57,7 @@ run "function_and_gateway" {
     condition = (
       local.openapi.securityDefinitions.api_key.name == "x-api-key" &&
       length(local.openapi.security) == 1 && length(local.openapi.paths["/ready"].get.security) == 0 &&
+      length(local.openapi.paths["/openapi.json"].get.security) == 0 &&
       tolist(keys(local.openapi.paths["/cats"])) == tolist(["get", "post"]) &&
       tolist(keys(local.openapi.paths["/cats/{id}"])) == tolist(["delete", "get", "patch", "put"]) &&
       tolist(keys(local.openapi.paths["/dogs/{id}"])) == tolist(["delete"]) &&
@@ -64,7 +65,7 @@ run "function_and_gateway" {
       local.openapi.paths["/cats/{id}"].get.parameters[0].name == "id" &&
       google_cloud_run_v2_service_iam_member.gateway.role == "roles/run.invoker"
     )
-    error_message = "Require a key except for health and forward only enabled routes."
+    error_message = "Forward only enabled routes. Require a key except for OpenAPI and health."
   }
 }
 
@@ -81,7 +82,7 @@ run "locked_databases_without_health" {
     condition = (
       length(google_firestore_database.this) == 2 &&
       alltrue([for db in google_firestore_database.this : db.delete_protection_state == "DELETE_PROTECTION_ENABLED"]) &&
-      tolist(keys(local.openapi.paths)) == tolist(["/cats"])
+      tolist(keys(local.openapi.paths)) == tolist(["/cats", "/openapi.json"])
     )
     error_message = "Protect every database and omit health when disabled."
   }
@@ -112,4 +113,17 @@ run "invalid_tiers" {
   }
 
   expect_failures = [var.compute, var.gateway, var.database, var.network]
+}
+
+run "reject_openapi_collision" {
+  command = plan
+
+  variables {
+    gateway = {
+      sku    = "standard"
+      routes = [{ name = "Cat", endpoint = "openapi.json", operations = ["list"] }]
+    }
+  }
+
+  expect_failures = [var.gateway]
 }

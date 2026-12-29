@@ -1,0 +1,7 @@
+        ApiDescription:
+          Type: Api
+          Properties:
+            Path: /openapi.json
+            Method: get
+            Auth:
+              ApiKeyRequired: false

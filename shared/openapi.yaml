@@ -20,15 +20,27 @@ servers:
 security:
   - Credential: []
 tags:
-{%- if health_endpoint %}
   - name: _system
-    description: Service availability
-{%- endif %}
+    description: API description and availability
 {%- for r in path_resources %}
   - name: {{ r.name | tojson }}
     description: Operations on {{ r.name }} records
 {%- endfor %}
 paths:
+  /openapi.json:
+    get:
+      operationId: getApiDescription
+      summary: Read the OpenAPI description
+      tags: [_system]
+{%- if not direct_gcp %}
+      security: []
+{%- endif %}
+      responses:
+        "200":
+          description: OpenAPI 3.1 document
+          content:
+            application/json:
+              schema: {type: object}
 {%- if health_endpoint %}
   /{{ health_endpoint }}:
     get:

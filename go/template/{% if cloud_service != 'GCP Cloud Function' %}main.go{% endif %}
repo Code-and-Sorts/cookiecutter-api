@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 {%- if cloud_service == 'Azure Function App' %}
 	"errors"
 	"log/slog"
@@ -24,6 +25,9 @@ import (
 	"{{project_endpoint}}/utils"
 )
 
+//go:embed openapi.json
+var openAPIDocument string
+
 func main() {
 	logs, err := utils.SetupLogging(context.Background())
 	utils.ExitOnError("Failed to set up logging", err)
@@ -35,6 +39,7 @@ func main() {
 	client, databaseName := newCosmosClient()
 
 	router := handlers.NewRouter()
+	handlers.RegisterOpenAPIRoute(router, openAPIDocument)
 {%- if health_endpoint %}
 	handlers.RegisterHealthRoute(router)
 {%- endif %}
@@ -79,6 +84,7 @@ func cosmosContainer(client *azcosmos.Client, databaseName, setting, defaultName
 	client := dynamodb.NewFromConfig(cfg)
 
 	router := handlers.NewRouter()
+	handlers.RegisterOpenAPIRoute(router, openAPIDocument)
 {%- if health_endpoint %}
 	handlers.RegisterHealthRoute(router)
 {%- endif %}

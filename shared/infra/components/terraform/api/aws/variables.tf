@@ -129,7 +129,7 @@ variable "gateway" {
       operations = list(string)
     }))
   })
-  description = "Regional REST API, its key-protected routes and optional open health endpoint."
+  description = "Gateway tier and routes. OpenAPI and the optional health endpoint are public. Resource routes require an API key."
 
   validation {
     condition     = var.gateway.sku == "regional" && var.gateway.capacity == 1
@@ -137,7 +137,11 @@ variable "gateway" {
   }
 
   validation {
-    condition     = !contains(var.gateway.routes[*].endpoint, var.gateway.health_endpoint)
-    error_message = "The health endpoint cannot replace a resource route."
+    condition = (
+      var.gateway.health_endpoint != "openapi.json" &&
+      !contains(var.gateway.routes[*].endpoint, "openapi.json") &&
+      !contains(var.gateway.routes[*].endpoint, var.gateway.health_endpoint)
+    )
+    error_message = "OpenAPI, health and resource routes must have distinct paths."
   }
 }

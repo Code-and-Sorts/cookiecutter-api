@@ -2,7 +2,7 @@ import azure.functions as func
 from blueprints import BLUEPRINTS
 
 {% if function_auth_level == 'function' -%}
-# Resource functions require a function key{% if health_endpoint %}; the health check opts out{% endif %}.
+# Resource functions require a key. The OpenAPI document{% if health_endpoint %} and health check are{% else %} is{% endif %} anonymous.
 {% endif -%}
 app = func.FunctionApp(http_auth_level=func.AuthLevel.{{ function_auth_level | upper }})
 

@@ -55,6 +55,7 @@ Resources:
             TableName: !Ref {{ c.container_class }}Table
 {%- endfor %}
       Events:
+{% include 'shared/_openapi_event.yaml' -%}
 {%- if health_endpoint %}
         Health:
           Type: Api

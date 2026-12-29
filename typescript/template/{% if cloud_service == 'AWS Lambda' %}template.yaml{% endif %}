@@ -52,6 +52,7 @@ Resources:
             TableName: !Ref {{ container | lower | replace('-', '_') | to_camel }}Table
 {%- endfor %}
       Events:
+{% include 'shared/_openapi_event.yaml' -%}
 {%- if health_endpoint %}
         Health:
           Type: Api

@@ -4,6 +4,7 @@ import asyncio
 import base64
 import json
 import logging
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from lambda_app import lambda_handler
@@ -62,6 +63,7 @@ _WRITE_ROUTES = [route for route in _ROUTES if route[6] in {{ writes }}]
 
 # Only reachable if API Gateway forwards them.
 _NOT_ALLOWED = [
+    ("POST", "/openapi.json"),
 {%- if health_endpoint %}
     ("POST", "/{{ health_endpoint }}"),
 {%- endif %}
@@ -93,6 +95,7 @@ _BODY_ROUTES = [
 
 
 def describe_lambda_handler():
+{% include 'python/_openapi_test.jinja' %}
     @pytest.mark.parametrize("module, method, resource, item_id, body, query, action, args, status", _ROUTES)
     def test_routes_to_controller(module, method, resource, item_id, body, query, action, args, status):
         controller = AsyncMock()

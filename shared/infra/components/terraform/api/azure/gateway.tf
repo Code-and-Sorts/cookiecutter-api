@@ -19,6 +19,16 @@ locals {
     }
   ]...)
 
+  # APIM requires a separate API for each path that does not require a subscription.
+  public_routes = merge(
+    {
+      openapi = { endpoint = "openapi.json", display_name = "OpenAPI description" }
+    },
+    var.gateway.health_endpoint == "" ? {} : {
+      health = { endpoint = var.gateway.health_endpoint, display_name = "Health check" }
+    },
+  )
+
   backend_policy = <<-XML
     <policies>
       <inbound>
@@ -128,39 +138,54 @@ resource "azurerm_api_management_api_diagnostic" "api" {
   verbosity                = "information"
 }
 
-resource "azurerm_api_management_api" "health" {
-  count = var.gateway.health_endpoint == "" ? 0 : 1
+moved {
+  from = azurerm_api_management_api.health[0]
+  to   = azurerm_api_management_api.public["health"]
+}
 
-  name                  = "${var.name}-health"
+resource "azurerm_api_management_api" "public" {
+  for_each = local.public_routes
+
+  name                  = "${var.name}-${each.key}"
   resource_group_name   = azurerm_resource_group.this["gateway"].name
   api_management_name   = azurerm_api_management.this.name
   revision              = "1"
-  display_name          = "${var.name} health"
-  path                  = "${var.gateway.path}/${var.gateway.health_endpoint}"
+  display_name          = "${var.name} ${each.key}"
+  path                  = "${var.gateway.path}/${each.value.endpoint}"
   protocols             = ["https"]
   service_url           = "https://${local.app_hostname}/api"
   subscription_required = false
 }
 
-resource "azurerm_api_management_api_operation" "health" {
-  count = var.gateway.health_endpoint == "" ? 0 : 1
+moved {
+  from = azurerm_api_management_api_operation.health[0]
+  to   = azurerm_api_management_api_operation.public["health"]
+}
 
-  operation_id        = "health"
-  api_name            = azurerm_api_management_api.health[0].name
+resource "azurerm_api_management_api_operation" "public" {
+  for_each = local.public_routes
+
+  operation_id        = each.key
+  api_name            = azurerm_api_management_api.public[each.key].name
   api_management_name = azurerm_api_management.this.name
   resource_group_name = azurerm_resource_group.this["gateway"].name
-  display_name        = "Health check"
+  display_name        = each.value.display_name
   method              = "GET"
   url_template        = "/"
 }
 
-resource "azurerm_api_management_api_policy" "health" {
-  count = var.gateway.health_endpoint == "" ? 0 : 1
+moved {
+  from = azurerm_api_management_api_policy.health[0]
+  to   = azurerm_api_management_api_policy.public["health"]
+}
 
-  api_name            = azurerm_api_management_api.health[0].name
+resource "azurerm_api_management_api_policy" "public" {
+  for_each = local.public_routes
+
+  api_name            = azurerm_api_management_api.public[each.key].name
   api_management_name = azurerm_api_management.this.name
   resource_group_name = azurerm_resource_group.this["gateway"].name
-  xml_content         = format(local.backend_policy, "\n    <rewrite-uri template=\"/${var.gateway.health_endpoint}\" />")
+  xml_content         = format(local.backend_policy, "\n    <rewrite-uri template=\"/${each.value.endpoint}\" />")
 }
 
 resource "azurerm_api_management_product" "api" {

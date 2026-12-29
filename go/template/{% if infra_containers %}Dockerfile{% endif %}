@@ -12,6 +12,7 @@ ENV AzureWebJobsScriptRoot=/home/site/wwwroot \
     FUNCTIONS_WORKER_RUNTIME=custom
 WORKDIR /home/site/wwwroot
 COPY host.json ./
+COPY apiDescription/ ./apiDescription/
 {%- if health_endpoint %}
 COPY healthApi/ ./healthApi/
 {%- endif %}

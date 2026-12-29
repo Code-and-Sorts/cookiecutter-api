@@ -69,6 +69,7 @@ components:
             name: dotnet
             version: "{{ runtime.dotnet }}"
             handlers:
+              openapi: {{ handler(project_class_name, 'Docs', 'openapi') }}
 {%- for resource in resources %}
 {%- for operation in resource.operations %}
               {{ resource.name }}_{{ operation }}: {{ handler(project_class_name, resource.name, operation) }}

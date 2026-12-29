@@ -146,7 +146,7 @@ variable "gateway" {
       operations = list(string)
     }))
   })
-  description = "API Management tier and the routes it publishes; routes need an API key, the health check does not."
+  description = "Gateway tier and routes. OpenAPI and the optional health endpoint are public. Resource routes require an API key."
 
   validation {
     condition     = contains(["Developer", "StandardV2", "Premium"], var.gateway.sku)
@@ -156,5 +156,14 @@ variable "gateway" {
   validation {
     condition     = var.gateway.sku != "Developer" || var.gateway.capacity == 1
     error_message = "The Developer tier has exactly 1 unit."
+  }
+
+  validation {
+    condition = (
+      var.gateway.health_endpoint != "openapi.json" &&
+      !contains(var.gateway.routes[*].endpoint, "openapi.json") &&
+      !contains(var.gateway.routes[*].endpoint, var.gateway.health_endpoint)
+    )
+    error_message = "OpenAPI, health and resource routes must have distinct paths."
   }
 }

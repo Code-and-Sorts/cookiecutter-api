@@ -18,9 +18,15 @@ locals {
     }
   ]...)
 
-  routes = merge(local.resource_routes, var.gateway.health_endpoint == "" ? {} : {
-    health = { method = "get", path = "/${var.gateway.health_endpoint}", item = false }
-  })
+  routes = merge(
+    local.resource_routes,
+    {
+      openapi = { method = "get", path = "/openapi.json", item = false }
+    },
+    var.gateway.health_endpoint == "" ? {} : {
+      health = { method = "get", path = "/${var.gateway.health_endpoint}", item = false }
+    },
+  )
 
   targets = {
     for id in keys(local.routes) : id => contains(keys(local.functions), "api") ? "api" : id
@@ -38,7 +44,7 @@ locals {
         for id, route in local.routes : route.method => {
           operationId = id
           parameters  = route.item ? [{ name = "id", in = "path", type = "string", required = true }] : []
-          security    = id == "health" ? [] : [{ api_key = [] }]
+          security    = contains(["health", "openapi"], id) ? [] : [{ api_key = [] }]
           responses   = { default = { description = "Lambda proxy response" } }
           "x-amazon-apigateway-integration" = {
             type       = "aws_proxy"

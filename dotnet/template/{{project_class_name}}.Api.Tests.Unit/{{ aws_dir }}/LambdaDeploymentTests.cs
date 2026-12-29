@@ -21,7 +21,7 @@ public class LambdaDeploymentTests
             .Select(line => line["Handler: ".Length..].Split("::"))
             .ToList();
 
-        Assert.Equal({{ (resources | map(attribute='operations') | map('length') | sum) + (1 if health_endpoint else 0) }}, handlers.Count);
+        Assert.Equal({{ (resources | map(attribute='operations') | map('length') | sum) + 1 + (1 if health_endpoint else 0) }}, handlers.Count);
         foreach (var handler in handlers)
         {
             Assert.Equal(typeof(Startup).Assembly.GetName().Name, handler[0]);
@@ -41,12 +41,13 @@ public class LambdaDeploymentTests
             .Select(line => line["Path: ".Length..])
             .ToList();
 
-        Assert.Equal({{ (resources | map(attribute='operations') | map('length') | sum) + (1 if health_endpoint else 0) }}, paths.Count);
+        Assert.Equal({{ (resources | map(attribute='operations') | map('length') | sum) + 1 + (1 if health_endpoint else 0) }}, paths.Count);
         Assert.All(paths, path => Assert.DoesNotContain("/api/", path));
         Assert.Contains("/{{ resources[0].endpoint }}{{ '/{id}' if (resources[0].operations | reject('in', ['list', 'create']) | list) else '' }}", paths);
     }
 
     [Theory]
+    [InlineData(typeof(Docs))]
 {%- if health_endpoint %}
     [InlineData(typeof(HealthFunctions))]
 {%- endif %}
