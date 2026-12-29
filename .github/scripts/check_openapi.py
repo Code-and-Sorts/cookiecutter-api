@@ -24,7 +24,10 @@ def check_document(project: Path, cloud: str, infrastructure: bool) -> dict:
         key = "x-functions-key" if cloud == "azure" and not infrastructure else "x-api-key"
         assert credential == {"type": "apiKey", "name": key, "in": "header"}, project
     answers = yaml.safe_load((project / ".copier-answers.yml").read_text(encoding="utf-8"))
-    methods = {"list": "get", "get_by_id": "get", "create": "post", "update": "patch", "replace": "put", "delete": "delete"}
+    methods = {
+        "list": "get", "get_by_id": "get", "create": "post",
+        "update": "patch", "replace": "put", "delete": "delete",
+    }
     expected = set()
     if health := answers.get("health_endpoint"):
         expected.add((f"/{health}", "get"))
@@ -34,6 +37,8 @@ def check_document(project: Path, cloud: str, infrastructure: bool) -> dict:
             expected.add((f"/{resource['endpoint']}{suffix}", methods[op]))
     actual = {(path, key) for path, item in spec["paths"].items() for key in item if key != "parameters"}
     assert expected == actual, (project, expected ^ actual)
+    ids = [spec["paths"][path][method]["operationId"] for path, method in actual]
+    assert len(ids) == len(set(ids)), project
     return spec
 
 
@@ -48,6 +53,8 @@ def main():
                 data = {"cloud_service": service, "include_infrastructure": infra}
                 if fixture != "single":
                     data.update(yaml.safe_load((FIXTURES / f"{fixture}-resources.yml").read_text()))
+                if fixture == "multi":
+                    data["project_description"] = "Café 🍊"
                 reference = None
                 for language in languages.values():
                     project = Path(output) / name / language

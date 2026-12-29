@@ -5,7 +5,7 @@ openapi: 3.1.2
 info:
   title: {{ project_name | tojson }}
   version: "1.0.0"
-  description: {{ project_description | tojson }}
+  description: {{ project_description | to_json(ensure_ascii=false) }}
 {%- if open_source_license != 'Not open source' %}
   license:
     name: {{ open_source_license | tojson }}
