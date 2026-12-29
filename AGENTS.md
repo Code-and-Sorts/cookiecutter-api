@@ -75,6 +75,10 @@ Entry Point (Azure functions, GCP main, or AWS Lambda handler)
   exporter and stays on the console. Log unexpected errors with the exception (`exception.type`,
   `exception.message`, `exception.stacktrace`).
 
+- **OpenAPI 3.1**: `shared/openapi.yaml` renders the API contract, and `shared/openapi.json` converts it
+  at generation time. Go and the spec share `shared/_request_schema.json`. Update the spec loop with
+  every route change and keep the served JSON in the deployment package.
+
 ### Resources
 
 Every template asks a `resources` question: a list of `{name, endpoint, container, operations}`.
@@ -110,6 +114,8 @@ The default is a single resource derived from the project name with `list`, `get
 - GCP and AWS read per-container settings named `FIRESTORE_COLLECTION_<CONTAINER>` and
   `DYNAMODB_TABLE_NAME_<CONTAINER>` (upper case, `-` becomes `_`). Azure setting names
   follow each language's existing convention.
+- Every project serves the generated document at `GET {prefix}/openapi.json` without a database query.
+  This route is public on Azure, AWS and the GCP gateway. Direct GCP calls still require an invoker token.
 - The health check is its own handler file per cloud, served at `health_endpoint` (default
   `health`) and generated only when that answer is non-empty.
 - The `resources` validator rejects an endpoint equal to `health_endpoint`, the name `Health`, duplicate
@@ -254,7 +260,7 @@ on GCP and a Lambda ZIP on AWS.
   AVM naming module (`Azure/avm-utl-naming/azure`): `name_unique` where Azure needs a globally unique name, and
   `role_naming` (one call per role) for a type the component creates more than once. Each part of the stack has its
   own resource group, named by its role: `network`, `monitoring`, `data`, `app` and `gateway`.
-- **GCP:** API Gateway requires an API key except for optional health. Its service account calls the IAM-protected
+- **GCP:** API Gateway requires an API key except for OpenAPI and optional health. Its service account calls the IAM-protected
   Cloud Run function. The function uses Direct VPC egress and Private Google Access, and a conditional IAM grant
   limits Firestore access to its stage's named database. Collections appear on first write. Keep the function source
   list in `shared/infra/scripts/gcp/prepare-function.sh` in sync with each language. Terraform packages it and
@@ -305,7 +311,9 @@ To add a new cloud provider to an existing language template:
    `stacks/catalog/defaults.yaml`, the cloud's app settings in `stacks/catalog/api.yaml`, its login in
    `shared/.github/workflows/deploy.yml` and its publish steps in `_deploy.<cloud>.yml`, `shared/infra/_README.<cloud>.md`,
    `fixtures/<cloud>-infra-environments.yml`, and the cloud in `validate-infra.yaml`
-9. **Update `README.md`** — Change the support table cell from planned to complete
+9. **Update OpenAPI**: set the server and authentication in `shared/openapi.yaml`, expose
+   `openapi.json` through the app and gateway, and check the deployable package.
+10. **Update `README.md`** — Change the support table cell from planned to complete
 
 ## Adding a New Language
 
@@ -331,7 +339,9 @@ To add a new cloud provider to an existing language template:
 9. Include the `shared/infra/` files, `shared/.github/workflows/deploy.yml` and `shared/_gitignore.infra`, add the
    language's runtime and app setting names to `shared/infra/stacks/catalog/api.yaml` and its build and publish
    steps to the deploy workflow, a `Dockerfile` for `infra_containers`, and the language to `validate-infra.yaml`
-10. Update the root `README.md` support table
+10. Include the shared OpenAPI YAML, JSON and README section, package the JSON and serve it in every
+    entry point. Test the registered routes and validators against the contract.
+11. Update the root `README.md` support table
 
 ## Template Variables
 
@@ -375,7 +385,7 @@ as JSON) without starting them.
 Its `template-language` input is passed as the `language` answer, and its `resources-fixture` input renders
 `fixtures/<name>-resources.yml`. CI uses `edge`: every resource
 shape the default single resource doesn't cover (each operation subset, shared and hyphenated containers,
-names of differing lengths) and no health check. `multi` only feeds the published example branches.
+names of differing lengths) and no health check. `multi` feeds the published examples and OpenAPI checks.
 Every language's pipeline also runs when the root `copier.yml` or `shared/` changes.
 `.github/actions/setup-runtime` sets up the language's runtime and package manager for the build
 pipelines and the integration tests alike, plus a pinned uv for Python projects and, with `uv: "true"`, for the
@@ -396,6 +406,10 @@ tests the code rendered with infrastructure. `validate-infra.yaml` renders every
 `validate`, TFLint, the component's `terraform test`, `atmos validate stacks`, a mocked plan of every stack, the app
 setting name check, actionlint on `deploy.yml` and Checkov (`.checkov.yaml` lists the skipped checks; the generated
 `infra/README.md` gives each one's reason). Nothing in this repository's CI deploys or holds cloud credentials.
+
+`validate-openapi.yaml` checks YAML and JSON equality, routes, credentials and SAM events across languages
+and clouds, then lints each distinct contract with Redocly. The integration suite compares the served
+document with the YAML and validates actual requests and responses against its schemas.
 
 ### Integration Tests
 

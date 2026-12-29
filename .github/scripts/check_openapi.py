@@ -12,6 +12,29 @@ from copier_config import REPOSITORY, default
 from render_template import FIXTURES
 
 
+def check_sam(project: Path, paths: dict):
+    # SAM uses CloudFormation tags. BaseLoader reads the route strings without evaluating them.
+    (template,) = project.rglob("template.yaml")
+    sam = yaml.load(template.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+    default_key = sam["Globals"]["Api"]["Auth"]["ApiKeyRequired"]
+    registered = {}
+    for function in sam["Resources"].values():
+        if function["Type"] != "AWS::Serverless::Function":
+            continue
+        for event in function["Properties"]["Events"].values():
+            if event["Type"] == "Api":
+                route = event["Properties"]
+                key = (route["Path"], route["Method"].lower())
+                assert key not in registered, (project, key)
+                registered[key] = route.get("Auth", {}).get("ApiKeyRequired", default_key) == "true"
+    expected = {
+        (path, method): operation.get("security") != []
+        for path, entry in paths.items()
+        for method, operation in entry.items() if method != "parameters"
+    }
+    assert registered == expected, (project, registered.items() ^ expected.items())
+
+
 def check_document(project: Path, cloud: str, infrastructure: bool) -> dict:
     spec = yaml.safe_load((project / "openapi.yaml").read_text(encoding="utf-8"))
     (packaged,) = project.rglob("openapi.json")
@@ -39,10 +62,14 @@ def check_document(project: Path, cloud: str, infrastructure: bool) -> dict:
     assert expected == actual, (project, expected ^ actual)
     for path, method in actual:
         operation = spec["paths"][path][method]
+        if cloud == "gcp" and not infrastructure:
+            assert {"401", "403"} <= operation["responses"].keys(), (project, path)
         public = path in ("/openapi.json", f"/{health}") and (infrastructure or cloud != "gcp")
         assert operation.get("security", spec["security"]) == ([] if public else [{"Credential": []}]), (project, path)
     ids = [spec["paths"][path][method]["operationId"] for path, method in actual]
     assert len(ids) == len(set(ids)), project
+    if cloud == "aws":
+        check_sam(project, spec["paths"])
     return spec
 
 

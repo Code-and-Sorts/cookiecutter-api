@@ -32,9 +32,9 @@ The API follows a controller → service → repository layout wired together by
 
 {% if cloud_service == 'Azure Function App' -%}
 Azure Functions serves HTTP functions under the `/api` route prefix. {% if include_infrastructure -%}
-Deployed with [the infrastructure](#deploy-with-the-infrastructure), every route{% if health_endpoint %} except `/api/{{ health_endpoint }}`{% endif %} needs an API Management API key (`x-api-key` header) instead of a function key.
+Deployed with [the infrastructure](#deploy-with-the-infrastructure), resource routes need an API Management API key (`x-api-key` header) instead of a function key.
 {%- else -%}
-Every route{% if health_endpoint %} except `/api/{{ health_endpoint }}`{% endif %} uses `authLevel: 'function'`, so deployed calls need a function key (`x-functions-key` header or `code` query parameter).
+Resource routes use `authLevel: 'function'`, so deployed calls need a function key (`x-functions-key` header or `code` query parameter).
 {%- endif %}
 {%- elif cloud_service == 'GCP Cloud Function' -%}
 {% if include_infrastructure -%}
@@ -43,7 +43,7 @@ Every route{% if health_endpoint %} except `/api/{{ health_endpoint }}`{% endif 
 Paths are relative to the function URL (for example `https://<region>-<project>.cloudfunctions.net/{{ project_endpoint }}`, or `http://localhost:8080` locally). The deployed function is not public; see [Deploy](#deploy) for calling it.
 {% endif -%}{{ "\n" }}
 {%- else -%}
-Paths are relative to the API Gateway stage URL (for example `https://<api-id>.execute-api.<region>.amazonaws.com/Prod`, or `http://127.0.0.1:3000` with `sam local start-api`). Every route{% if health_endpoint %} except `/{{ health_endpoint }}`{% endif %} requires an API key sent as `x-api-key: <value>`; see [Deploy](#deploy) for reading it.
+Paths are relative to the API Gateway stage URL (for example `https://<api-id>.execute-api.<region>.amazonaws.com/Prod`, or `http://127.0.0.1:3000` with `sam local start-api`). Resource routes require an API key sent as `x-api-key: <value>`; see [Deploy](#deploy) for reading it.
 {%- endif %}{{ "\n" }}
 
 {%- if health_endpoint %}
@@ -237,6 +237,7 @@ The `.thunderclient` directory contains a [Thunder Client](https://www.thundercl
     'firestore_client': 'With `FIRESTORE_EMULATOR_HOST` set, the Firestore client connects to the emulator without credentials.',
     'sdk_note': 'Every AWS SDK reads the variable natively.',
 } -%}
+{% include 'shared/_README.openapi.md' %}
 {% include 'shared/_README.emulator.md' %}
 {% if include_infrastructure -%}
 {% include 'shared/_README.infra.md' %}
@@ -312,7 +313,7 @@ sam build
 sam deploy --guided
 ```
 
-SAM creates an API key and usage plan for the API. Every route{% if health_endpoint %} except `/{{ health_endpoint }}`{% endif %} requires the key in an `x-api-key` header. Read its value from the `{{ project_class_name }}ApiKeyId` stack output:
+SAM creates an API key and usage plan for the API. Resource routes require the key in an `x-api-key` header. Read its value from the `{{ project_class_name }}ApiKeyId` stack output:
 
 ```console
 aws apigateway get-api-key --api-key <api-key-id> --include-value --query value --output text

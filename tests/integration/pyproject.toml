@@ -6,8 +6,10 @@ dependencies = [
     "azure-cosmos>=4.17.1,<5",
     "boto3>=1.43.107,<2",
     "httpx>=0.28.1,<0.29",
+    "jsonschema>=4.23,<5",
     "pytest>=9.1.1,<10",
     "pyyaml>=6.0.3,<7",
+    "rfc3339-validator>=0.1.4,<1",
 ]
 
 [dependency-groups]

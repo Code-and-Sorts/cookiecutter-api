@@ -1,0 +1,65 @@
+namespace {{project_class_name}}.Api.Tests.Unit;
+
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Threading.Tasks;
+using FluentValidation;
+using Xunit;
+using {{project_class_name}}.Api.Requests;
+using {{project_class_name}}.Api.Utils;
+using {{project_class_name}}.Api.Validation;
+
+public class OpenApiSchemaTests
+{
+    [Fact]
+    public async Task RequestSchemas_MatchJsonPropertiesAndValidation()
+    {
+        using var stream = typeof(RequestBody).Assembly.GetManifestResourceStream("openapi.json")!;
+        using var document = JsonDocument.Parse(stream);
+        var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
+{%- for resource in body_resources %}
+{%- for op in resource.operations if op in ['create', 'update', 'replace'] %}
+{%- set request = (op | capitalize) ~ resource.name ~ 'Request' %}
+        await CheckAsync<{{ request }}, {{ request }}Validator>(schemas.GetProperty("{{ op | capitalize }}.{{ resource.name }}"));
+{%- endfor %}
+{%- endfor %}
+    }
+
+    private static async Task CheckAsync<TRequest, TValidator>(JsonElement schema)
+        where TValidator : IValidator<TRequest>, new()
+    {
+        var fields = typeof(TRequest).GetProperties()
+            .Select(property => property.GetCustomAttribute<JsonPropertyNameAttribute>()?.Name)
+            .OfType<string>();
+        var properties = schema.GetProperty("properties");
+        Assert.Equal(fields.Order(), properties.EnumerateObject().Select(property => property.Name).Order());
+
+        var name = properties.GetProperty("name");
+        Assert.Equal("string", name.GetProperty("type").GetString());
+        var required = schema.TryGetProperty("required", out var keys) && keys.EnumerateArray().Any(key => key.GetString() == "name");
+        await CheckBodyAsync("{}", !required);
+        await CheckBodyAsync("""{"name":null}""", false);
+        await CheckBodyAsync("""{"name":"X","id":"unexpected"}""", schema.GetProperty("additionalProperties").GetBoolean());
+        var minimum = name.GetProperty("minLength").GetInt32();
+        await CheckBodyAsync(JsonSerializer.Serialize(new { name = new string('X', minimum) }), true);
+        await CheckBodyAsync(JsonSerializer.Serialize(new { name = new string('X', minimum - 1) }), false);
+
+        static async Task CheckBodyAsync(string json, bool valid)
+        {
+            using var body = new MemoryStream(Encoding.UTF8.GetBytes(json));
+            var token = TestContext.Current.CancellationToken;
+            if (valid)
+            {
+                await RequestBody.ReadValidAsync<TRequest, TValidator>(body, token);
+            }
+            else
+            {
+                await Assert.ThrowsAsync<BadRequestException>(() => RequestBody.ReadValidAsync<TRequest, TValidator>(body, token));
+            }
+        }
+    }
+}

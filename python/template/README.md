@@ -411,6 +411,7 @@ Settings are read from environment variables (case-insensitive).
     'firestore_client': 'With `FIRESTORE_EMULATOR_HOST` set, the Firestore client connects to the emulator without credentials.',
     'sdk_note': 'Every AWS SDK reads the variable natively.',
 } -%}
+{% include 'shared/_README.openapi.md' %}
 {% include 'shared/_README.emulator.md' %}
 {% if include_infrastructure -%}
 {% include 'shared/_README.infra.md' %}
