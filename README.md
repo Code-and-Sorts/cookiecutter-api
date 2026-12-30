@@ -203,6 +203,10 @@ The application serves the JSON equivalent at `GET /api/openapi.json` on Azure a
 `GET /openapi.json` relative to the GCP function or gateway URL or the AWS stage URL.
 The route is public except on direct calls to IAM-protected GCP functions.
 
+With infrastructure enabled, Terraform also reads `openapi.yaml` to configure the gateway. Google
+API Gateway imports the 3.1 contract with its Cloud Run backend. Azure API Management and AWS REST
+API Gateway import compatible 3.0.3 operations. Each stage uses the same paths and methods.
+
 Run `npx @redocly/cli@2.99.0 build-docs openapi.yaml` in the generated project and open
 `redoc-static.html` to browse the API. The generated README explains how to refresh the packaged JSON.
 

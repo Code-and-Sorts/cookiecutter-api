@@ -1,0 +1,7 @@
+{%- set health_endpoint = 'ready' -%}
+{%- set path_resources = [
+  dict(name='Cat', endpoint='cats', operations=['list', 'get_by_id', 'create', 'update', 'replace', 'delete'],
+       has_collection=true, has_item=true, has_dto=true),
+  dict(name='Dog', endpoint='dogs', operations=['delete'], has_collection=false, has_item=true, has_dto=false)
+] -%}
+{% include 'shared/openapi.yaml' -%}

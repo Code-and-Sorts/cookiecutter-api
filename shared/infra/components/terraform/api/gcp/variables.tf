@@ -102,28 +102,14 @@ variable "database" {
 
 variable "gateway" {
   type = object({
-    sku             = string
-    capacity        = optional(number, 1)
-    health_endpoint = optional(string, "")
-    routes = list(object({
-      name       = string
-      endpoint   = string
-      operations = list(string)
-    }))
+    sku          = string
+    capacity     = optional(number, 1)
+    openapi_file = optional(string, "../../../../openapi.yaml")
   })
-  description = "Gateway tier and routes. OpenAPI and the optional health endpoint are public. Resource routes require an API key."
+  description = "Gateway tier, capacity and path to the OpenAPI 3.1 contract relative to the component."
 
   validation {
     condition     = var.gateway.sku == "standard" && var.gateway.capacity == 1
     error_message = "API Gateway scales automatically. Use standard with capacity 1."
-  }
-
-  validation {
-    condition = (
-      var.gateway.health_endpoint != "openapi.json" &&
-      !contains(var.gateway.routes[*].endpoint, "openapi.json") &&
-      !contains(var.gateway.routes[*].endpoint, var.gateway.health_endpoint)
-    )
-    error_message = "OpenAPI, health and resource routes must have distinct paths."
   }
 }

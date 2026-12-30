@@ -7,6 +7,9 @@ client ──x-api-key──▶ API Management ──Entra ID token──▶ API
                                                           └──▶ storage account (virtual network only)
 ```
 
+- **Terraform** converts the OpenAPI 3.1 contract to 3.0.3 operations for API Management.
+  The application validates request bodies. API Management enforces subscriptions per API, so each public
+  GET has a separate API with a policy that rewrites the request to the original path.
 - **API Management** is the only public entry point. Resource routes need an API key in the `x-api-key` header
   (or the `api-key` query parameter). It allows `GET /api/openapi.json`{% if health_endpoint %} and `GET /api/{{ health_endpoint }}`{% endif %} without a key.
   It calls the API with an Entra ID token for its own managed identity.
@@ -73,6 +76,11 @@ client ──x-api-key──▶ API Management ──Entra ID token──▶ API
    need an approval.
 
 ### Deployments
+
+Before switching an existing gateway to OpenAPI imports, include any manually added operations in
+`openapi.yaml`. [API Management removes unmatched operations during import](https://learn.microsoft.com/en-us/azure/api-management/api-management-api-import-restrictions#update-an-existing-api-via-openapi-import).
+Keep paths and methods stable during the switch and verify custom operation policies afterwards,
+since operation IDs now come from the contract.
 
 The function app keeps its deployment (SCM) endpoint public so GitHub-hosted runners can publish to it; it accepts
 only Entra ID, never basic credentials. With runners inside the virtual network, set `compute.public_deployments`

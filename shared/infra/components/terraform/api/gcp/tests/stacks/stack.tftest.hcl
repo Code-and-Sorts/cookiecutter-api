@@ -1,6 +1,10 @@
 mock_provider "google" {
   override_during = plan
 
+  mock_resource "google_cloudfunctions2_function" {
+    defaults = { service_config = { uri = "https://api.run.app" } }
+  }
+
   mock_data "google_project" {
     defaults = { id = "projects/example-project" }
   }
@@ -25,9 +29,12 @@ run "stack_plans" {
 
   assert {
     condition = (
-      length(flatten([for path in values(local.openapi.paths) : keys(path)])) ==
-      length(flatten(var.gateway.routes[*].operations)) + 1 + (var.gateway.health_endpoint == "" ? 0 : 1)
+      local.openapi.openapi == local.contract.openapi &&
+      local.openapi.paths == local.contract.paths &&
+      local.openapi.components == local.contract.components &&
+      local.openapi.security == local.contract.security &&
+      google_api_gateway_api_config.api.openapi_documents[0].document[0].contents == base64encode(jsonencode(local.openapi))
     )
-    error_message = "The gateway must publish exactly the enabled operations, OpenAPI and optional health check."
+    error_message = "The deployed OpenAPI document must preserve the generated paths, schemas and security."
   }
 }

@@ -12,15 +12,22 @@ infra/
 ├── atmos.yaml
 ├── stacks/
 │   ├── catalog/defaults.yaml      # Terraform state backend and shared tags
-│   ├── catalog/api.yaml           # the api component: runtime, app settings, containers, routes
+│   ├── catalog/api.yaml           # the api component: runtime, app settings and containers
 │   └── deploy/<stage>.yaml        # one stack per environment: region and tiers
 └── components/terraform/api/      # the Terraform component, with its tests in tests/
 ```
 
 Run Atmos from `infra/`. The `api` component takes the same variables on every cloud: `name`, `stage`, `region`,
 `owner`, `network`, `compute` (`hosting`, `sku`, `runtime`, scaling, `app_settings`), `database` (`capacity`,
-{% if cloud_service != 'GCP Cloud Function' %}`throughput`, {% endif %}`containers`, `databases`, `delete_lock`) and `gateway` (`sku`, `capacity`, `routes`, `health_endpoint`). Only their
-values differ per cloud.
+{% if cloud_service != 'GCP Cloud Function' %}`throughput`, {% endif %}`containers`, `databases`, `delete_lock`) and `gateway` (`sku`, `capacity`).
+
+## Gateway routes
+
+Terraform reads [the generated OpenAPI contract](../openapi.yaml) from the project root at plan time.
+The paths, HTTP methods and optional health check come from this document for every stack. Change
+`resources` or `health_endpoint` in Copier and regenerate to update the code and contract together.
+For manual edits, keep the handlers and [packaged JSON](../README.md#openapi) in sync before deploying.
+The plan rejects anonymous resource operations. Only the description and optional health GET may omit the key.
 
 ## Stacks
 

@@ -66,17 +66,24 @@ components:
           runtime:
 {%- if language == 'dotnet' %}
 {%- from 'dotnet/_aws.jinja' import handler %}
+{%- from 'shared/_openapi.jinja' import operation_id %}
             name: dotnet
             version: "{{ runtime.dotnet }}"
             handlers:
-              openapi: {{ handler(project_class_name, 'Docs', 'openapi') }}
+              openapi:
+                operation_id: getApiDescription
+                handler: {{ handler(project_class_name, 'Docs', 'openapi') }}
 {%- for resource in resources %}
 {%- for operation in resource.operations %}
-              {{ resource.name }}_{{ operation }}: {{ handler(project_class_name, resource.name, operation) }}
+              {{ resource.name }}_{{ operation }}:
+                operation_id: {{ operation_id(resource, operation) }}
+                handler: {{ handler(project_class_name, resource.name, operation) }}
 {%- endfor %}
 {%- endfor %}
 {%- if health_endpoint %}
-              health: {{ handler(project_class_name, 'Health', 'health') }}
+              health:
+                operation_id: getApiHealth
+                handler: {{ handler(project_class_name, 'Health', 'health') }}
 {%- endif %}
 {%- else %}
 {%- set name, version, entry = {
@@ -87,7 +94,8 @@ components:
             name: {{ name }}
             version: "{{ version }}"
             handlers:
-              api: {{ entry }}
+              api:
+                handler: {{ entry }}
 {%- endif %}
           app_settings:
 {%- for c in containers %}
@@ -98,12 +106,4 @@ components:
           containers:
 {%- for c in containers %}
             - name: "{{ c.container }}"
-{%- endfor %}
-        gateway:
-          health_endpoint: "{{ health_endpoint }}"
-          routes:
-{%- for r in resources %}
-            - name: {{ r.name }}
-              endpoint: {{ r.endpoint }}
-              operations: [{{ r.operations | join(', ') }}]
 {%- endfor %}

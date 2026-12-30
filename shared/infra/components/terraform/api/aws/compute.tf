@@ -12,9 +12,9 @@ locals {
     }
   )
   functions = {
-    for key, handler in var.compute.runtime.handlers : key => {
+    for key, config in var.compute.runtime.handlers : key => {
       name    = "${local.prefix}-${key == "api" ? "api" : substr(sha256(key), 0, 12)}"
-      handler = handler
+      handler = config.handler
     }
   }
 }

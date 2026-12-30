@@ -1,59 +1,23 @@
 locals {
-  operations = {
-    list      = { method = "get", item = false }
-    get_by_id = { method = "get", item = true }
-    create    = { method = "post", item = false }
-    update    = { method = "patch", item = true }
-    replace   = { method = "put", item = true }
-    delete    = { method = "delete", item = true }
-  }
+  backend_uri = google_cloudfunctions2_function.api.service_config[0].uri
 
-  paths = merge([
-    for route in var.gateway.routes : {
-      for item in [false, true] : "/${route.endpoint}${item ? "/{id}" : ""}" => {
-        for op in route.operations : local.operations[op].method => {
-          operationId = "${route.name}_${op}"
-          parameters  = item ? [{ name = "id", in = "path", type = "string", required = true }] : []
-          responses   = { default = { description = "API response" } }
-        } if local.operations[op].item == item
-      } if anytrue([for op in route.operations : local.operations[op].item == item])
-    }
-  ]...)
-
-  openapi = {
-    swagger = "2.0"
-    info    = { title = local.prefix, version = "1.0", contact = var.owner }
-    schemes = ["https"]
-    "x-google-backend" = {
-      address          = google_cloudfunctions2_function.api.service_config[0].uri
-      path_translation = "APPEND_PATH_TO_ADDRESS"
-    }
-    securityDefinitions = {
-      api_key = { type = "apiKey", name = "x-api-key", in = "header" }
-    }
-    security = [{ api_key = [] }]
-    paths = merge(
-      local.paths,
-      {
-        "/openapi.json" = {
-          get = {
-            operationId = "openapi"
-            security    = []
-            responses   = { "200" = { description = "OpenAPI description" } }
+  # API Gateway supplies its own hostname. The consumer spec uses a relative server URL.
+  openapi = merge(
+    { for key, value in local.contract : key => value if key != "servers" },
+    {
+      info = merge(local.contract.info, { contact = var.owner })
+      "x-google-api-management" = {
+        backends = {
+          api = {
+            address         = local.backend_uri
+            jwtAudience     = local.backend_uri
+            pathTranslation = "APPEND_PATH_TO_ADDRESS"
           }
         }
-      },
-      var.gateway.health_endpoint == "" ? {} : {
-        "/${var.gateway.health_endpoint}" = {
-          get = {
-            operationId = "health"
-            security    = []
-            responses   = { "200" = { description = "Healthy" } }
-          }
-        }
-      },
-    )
-  }
+      }
+      "x-google-backend" = "api"
+    },
+  )
 }
 
 resource "google_cloud_run_v2_service_iam_member" "gateway" {
@@ -92,6 +56,16 @@ resource "google_api_gateway_api_config" "api" {
 
   lifecycle {
     create_before_destroy = true
+
+    precondition {
+      condition     = local.contract_valid
+      error_message = "The OpenAPI contract must require x-api-key on all operations except OpenAPI and optional health."
+    }
+
+    precondition {
+      condition     = alltrue([for op in local.operations : !contains(keys(op.operation), "x-google-backend")])
+      error_message = "Operations must inherit the gateway's IAM-protected Cloud Run backend."
+    }
   }
 }
 

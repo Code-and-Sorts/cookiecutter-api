@@ -76,12 +76,8 @@ variables {
   }
 
   gateway = {
-    sku             = "Developer"
-    health_endpoint = "health"
-    routes = [
-      { name = "Cat", endpoint = "cats", operations = ["list", "get_by_id", "create", "update", "delete"] },
-      { name = "Puma", endpoint = "pumas", operations = ["replace"] },
-    ]
+    sku          = "Developer"
+    openapi_file = "tests/contract.yaml"
   }
 }
 
@@ -534,25 +530,22 @@ run "gateway_publishes_the_routes" {
   command = plan
 
   assert {
-    condition = toset(keys(azurerm_api_management_api_operation.api)) == toset([
-      "cats-list", "cats-get_by_id", "cats-create", "cats-update", "cats-delete", "pumas-replace",
-    ])
-    error_message = "One operation per enabled resource operation."
+    condition = (
+      azurerm_api_management_api.api.import[0].content_format == "openapi+json" &&
+      jsondecode(azurerm_api_management_api.api.import[0].content_value).openapi == "3.0.3" &&
+      tolist(keys(jsondecode(azurerm_api_management_api.api.import[0].content_value).paths)) == tolist(["/cats", "/cats/{id}", "/dogs/{id}"])
+    )
+    error_message = "The native APIM import must contain only protected paths."
   }
 
   assert {
-    condition     = azurerm_api_management_api_operation.api["cats-update"].method == "PATCH" && azurerm_api_management_api_operation.api["cats-update"].url_template == "/cats/{id}"
-    error_message = "update is PATCH on the item."
-  }
-
-  assert {
-    condition     = azurerm_api_management_api_operation.api["pumas-replace"].method == "PUT"
-    error_message = "replace is PUT."
-  }
-
-  assert {
-    condition     = azurerm_api_management_api_operation.api["cats-list"].url_template == "/cats" && length(azurerm_api_management_api_operation.api["cats-list"].template_parameter) == 0
-    error_message = "list is on the collection."
+    condition = (
+      tolist(keys(jsondecode(azurerm_api_management_api.api.import[0].content_value).paths["/cats"])) == tolist(["get", "post"]) &&
+      tolist(keys(jsondecode(azurerm_api_management_api.api.import[0].content_value).paths["/cats/{id}"])) == tolist(["delete", "get", "patch", "put"]) &&
+      jsondecode(azurerm_api_management_api.api.import[0].content_value).paths["/cats/{id}"].get.parameters[0].name == "id" &&
+      jsondecode(azurerm_api_management_api.api.import[0].content_value).paths["/dogs/{id}"].delete.operationId == local.contract.paths["/dogs/{id}"].delete.operationId
+    )
+    error_message = "Preserve the contract's verbs, operation IDs and item path parameters."
   }
 
   assert {
@@ -574,19 +567,20 @@ run "gateway_publishes_the_routes" {
     condition = (
       !azurerm_api_management_api.public["openapi"].subscription_required &&
       azurerm_api_management_api.public["openapi"].path == "api/openapi.json" &&
-      azurerm_api_management_api_operation.public["openapi"].method == "GET" &&
+      azurerm_api_management_api.public["openapi"].import[0].content_format == "openapi+json" &&
+      tolist(keys(jsondecode(azurerm_api_management_api.public["openapi"].import[0].content_value).paths["/"])) == tolist(["get"]) &&
       strcontains(azurerm_api_management_api_policy.public["openapi"].xml_content, "<rewrite-uri template=\"/openapi.json\" />")
     )
     error_message = "The public OpenAPI operation must forward to the app's description."
   }
 
   assert {
-    condition     = azurerm_api_management_api.public["health"].subscription_required == false && azurerm_api_management_api.public["health"].path == "api/health"
+    condition     = azurerm_api_management_api.public["health"].subscription_required == false && azurerm_api_management_api.public["health"].path == "api/ready"
     error_message = "The health check is open."
   }
 
   assert {
-    condition     = strcontains(azurerm_api_management_api_policy.public["health"].xml_content, "<rewrite-uri template=\"/health\" />")
+    condition     = strcontains(azurerm_api_management_api_policy.public["health"].xml_content, "<rewrite-uri template=\"/ready\" />")
     error_message = "The health API forwards to the app's health route."
   }
 
@@ -606,9 +600,9 @@ run "standard_v2_gateway_without_health" {
 
   variables {
     gateway = {
-      sku      = "StandardV2"
-      capacity = 2
-      routes   = [{ name = "Owl", endpoint = "owls", operations = ["delete"] }]
+      sku          = "StandardV2"
+      capacity     = 2
+      openapi_file = "tests/minimal.yaml"
     }
   }
 
@@ -681,8 +675,8 @@ run "rejects_a_gateway_tier_without_private_networking" {
 
   variables {
     gateway = {
-      sku    = "Consumption"
-      routes = []
+      sku          = "Consumption"
+      openapi_file = "tests/contract.yaml"
     }
   }
 
@@ -703,15 +697,15 @@ run "rejects_too_little_autoscale_throughput" {
   expect_failures = [var.database]
 }
 
-run "reject_openapi_collision" {
+run "reject_public_resource" {
   command = plan
 
   variables {
     gateway = {
-      sku    = "Developer"
-      routes = [{ name = "Cat", endpoint = "openapi.json", operations = ["list"] }]
+      sku          = "Developer"
+      openapi_file = "tests/insecure.yaml"
     }
   }
 
-  expect_failures = [var.gateway]
+  expect_failures = [azurerm_api_management_api.api]
 }
