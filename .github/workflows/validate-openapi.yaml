@@ -1,0 +1,33 @@
+name: OpenAPI
+
+on:
+  push:
+    branches: [main]
+    paths: &inputs
+      - "*/template/**"
+      - copier.yml
+      - shared/**
+      - .github/actions/setup-copier-template/fixtures/**
+      - .github/scripts/check_openapi.py
+      - .github/workflows/validate-openapi.yaml
+  pull_request:
+    paths: *inputs
+
+permissions:
+  contents: read
+
+jobs:
+  validate-openapi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.x"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.x"
+      - name: Install Copier
+        run: pip install copier jinja2-strcase jinja2-time
+      - name: Compare generated contracts and lint OpenAPI 3.1
+        run: python .github/scripts/check_openapi.py

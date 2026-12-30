@@ -1,0 +1,2 @@
+{% set spec %}{% include 'shared/openapi.yaml' %}{% endset -%}
+{{ spec | from_yaml | tojson(indent=2) }}
