@@ -20,10 +20,15 @@ run "stack_plans" {
 
   assert {
     condition = (
-      length(local.routes) == length(flatten(var.gateway.routes[*].operations)) + 1 + (var.gateway.health_endpoint == "" ? 0 : 1) &&
+      keys(local.contract.paths) == keys(local.openapi.paths) &&
       toset(values(local.targets)) == toset(keys(aws_lambda_function.api)) &&
-      alltrue([for id, route in local.routes : length(local.openapi.paths[route.path][route.method].security) == (contains(["openapi", "health"], id) ? 0 : 1)])
+      alltrue([
+        for op in local.operations :
+        local.openapi.paths[op.path][op.method].operationId == op.operation.operationId &&
+        local.openapi.paths[op.path][op.method]["x-amazon-apigateway-integration"].uri == aws_lambda_function.api[local.targets[op.operation.operationId]].invoke_arn &&
+        local.openapi.paths[op.path][op.method].security == try(op.operation.security, local.contract.security)
+      ])
     )
-    error_message = "Every enabled route needs a handler. Only OpenAPI and health can omit the API key."
+    error_message = "Every OpenAPI operation must target its Lambda and preserve its effective API key requirement."
   }
 }

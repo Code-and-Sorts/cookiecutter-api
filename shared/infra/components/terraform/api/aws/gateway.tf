@@ -1,57 +1,30 @@
 locals {
-  operations = {
-    list      = { method = "get", item = false }
-    get_by_id = { method = "get", item = true }
-    create    = { method = "post", item = false }
-    update    = { method = "patch", item = true }
-    replace   = { method = "put", item = true }
-    delete    = { method = "delete", item = true }
+  # Keep Lambda resource keys stable, independent of the published operation IDs.
+  operation_handlers = {
+    for key, config in var.compute.runtime.handlers : config.operation_id => key
+    if config.operation_id != null
   }
-
-  resource_routes = merge([
-    for route in var.gateway.routes : {
-      for op in route.operations : "${route.name}_${op}" => {
-        method = local.operations[op].method
-        path   = "/${route.endpoint}${local.operations[op].item ? "/{id}" : ""}"
-        item   = local.operations[op].item
-      }
-    }
-  ]...)
-
-  routes = merge(
-    local.resource_routes,
-    {
-      openapi = { method = "get", path = "/openapi.json", item = false }
-    },
-    var.gateway.health_endpoint == "" ? {} : {
-      health = { method = "get", path = "/${var.gateway.health_endpoint}", item = false }
-    },
-  )
-
   targets = {
-    for id in keys(local.routes) : id => contains(keys(local.functions), "api") ? "api" : id
+    for route in local.operations : route.operation.operationId => (
+      length(local.operation_handlers) == 0 ? "api" : lookup(local.operation_handlers, route.operation.operationId, null)
+    )
   }
 
   openapi = {
-    swagger = "2.0"
-    info    = { title = local.prefix, version = "1.0", contact = var.owner }
-    schemes = ["https"]
-    securityDefinitions = {
-      api_key = { type = "apiKey", name = "x-api-key", in = "header" }
-    }
+    openapi    = "3.0.3"
+    info       = { title = local.prefix, version = local.contract.info.version, contact = var.owner }
+    components = { securitySchemes = local.contract.components.securitySchemes }
     paths = {
-      for path in distinct([for route in local.routes : route.path]) : path => {
-        for id, route in local.routes : route.method => {
-          operationId = id
-          parameters  = route.item ? [{ name = "id", in = "path", type = "string", required = true }] : []
-          security    = contains(["health", "openapi"], id) ? [] : [{ api_key = [] }]
-          responses   = { default = { description = "Lambda proxy response" } }
+      for path, methods in local.import_paths : path => {
+        for method, operation in methods : method => merge(operation, {
+          # REST API Gateway ignores root-level security.
+          security = try(local.contract.paths[path][method].security, local.contract.security)
           "x-amazon-apigateway-integration" = {
             type       = "aws_proxy"
             httpMethod = "POST"
-            uri        = aws_lambda_function.api[local.targets[id]].invoke_arn
+            uri        = try(aws_lambda_function.api[local.targets[operation.operationId]].invoke_arn, null)
           }
-        } if route.path == path
+        })
       }
     }
   }
@@ -70,6 +43,16 @@ resource "aws_api_gateway_rest_api" "api" {
 
   lifecycle {
     create_before_destroy = true
+
+    precondition {
+      condition     = local.contract_valid
+      error_message = "Use the generated OpenAPI contract. Only OpenAPI and optional health may be public."
+    }
+
+    precondition {
+      condition     = toset(values(local.targets)) == toset(keys(local.functions))
+      error_message = "Configure one shared api handler or exactly one Lambda handler per OpenAPI operation ID."
+    }
   }
 }
 

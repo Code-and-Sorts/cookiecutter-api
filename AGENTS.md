@@ -224,11 +224,15 @@ on GCP and a Lambda ZIP on AWS.
 - **Stacks are the same shape on every cloud.** One Atmos component, `api`, with cloud-neutral variables: `name`,
   `stage`, `region`, `tags`, `network`, `compute` (`hosting`, `sku`, `runtime`, scaling, `app_settings`),
   `database` (`capacity`, `throughput`, `containers` with a `name` and `partition_key`, and further `databases` the API
-  does not read) and `gateway` (`sku`, `capacity`, `routes`,
-  `health_endpoint`). Only the values differ per cloud. `stacks/catalog/defaults.yaml` holds the state backend,
+  does not read) and `gateway` (`sku`, `capacity`). Only the values differ per cloud. `stacks/catalog/defaults.yaml` holds the state backend,
   `stacks/catalog/api.yaml` what every stack shares (rendered from `language`, `resources` and `health_endpoint`),
   and `stacks/deploy/<stage>.yaml` (one per `infra_environments` item, through `yield` over `path_environments`)
   the region and tiers. `name_pattern: "{stage}"`, so stacks are `dev`, `prod` and so on.
+- **Gateway imports** read the generated root `openapi.yaml` in `components/terraform/api/openapi.tf`.
+  Keep methods, paths, public GETs and API key requirements in that contract. GCP imports 3.1 with
+  its backend extensions. AWS and Azure share the 3.0.3 operation conversion in `import.tf`. Azure
+  assigns public GETs to separate APIs so resource routes still require subscriptions. The .NET
+  AWS catalog binds each Lambda to an operation ID from `shared/_openapi.jinja`.
 - **Each cloud's options are data.** `infra_clouds` in `copier.yml` maps a `cloud_service` to its `slug`, default
   `region`, `compute.hostings` (each with a default `sku`, a `skus` regex and whether it runs a `container` image),
   `database.capacities` (each with an optional `throughput` default, `min` and `step`) and `gateway.skus` (each with
@@ -311,7 +315,7 @@ To add a new cloud provider to an existing language template:
    `stacks/catalog/defaults.yaml`, the cloud's app settings in `stacks/catalog/api.yaml`, its login in
    `shared/.github/workflows/deploy.yml` and its publish steps in `_deploy.<cloud>.yml`, `shared/infra/_README.<cloud>.md`,
    `fixtures/<cloud>-infra-environments.yml`, and the cloud in `validate-infra.yaml`
-9. **Update OpenAPI**: set the server and authentication in `shared/openapi.yaml`, expose
+9. **Update OpenAPI**: import the generated contract into the gateway, configure the server and authentication in `shared/openapi.yaml`, expose
    `openapi.json` through the app and gateway, and check the deployable package.
 10. **Update `README.md`** — Change the support table cell from planned to complete
 

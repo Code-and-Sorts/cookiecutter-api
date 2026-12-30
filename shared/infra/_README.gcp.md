@@ -4,6 +4,9 @@
 client ──x-api-key──▶ API Gateway ──ID token──▶ Cloud Run function ──IAM──▶ Firestore
 ```
 
+Terraform imports the OpenAPI 3.1 contract into API Gateway. It replaces the relative server URL with
+a Google backend that forwards the full request path to the function using the gateway identity.
+
 API Gateway publishes only the configured methods and paths, without a prefix. The API key is
 restricted to the gateway's managed service. It identifies a calling project and does not authenticate
 a user. The gateway allows `GET /openapi.json`{% if health_endpoint %} and `GET /{{ health_endpoint }}`{% endif %} without a key.

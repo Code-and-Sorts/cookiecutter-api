@@ -1,3 +1,4 @@
+{%- from 'shared/_openapi.jinja' import operation_id -%}
 {%- set direct_gcp = cloud_service == 'GCP Cloud Function' and not include_infrastructure -%}
 {%- set direct_azure = cloud_service == 'Azure Function App' and not include_infrastructure -%}
 {%- set methods = dict(list='get', create='post', get_by_id='get', update='patch', replace='put', delete='delete') -%}
@@ -76,7 +77,7 @@ paths:
 {%- endif %}
 {%- for op, method in methods.items() if op in r.operations and (op not in ['list', 'create']) == item %}
     {{ method }}:
-      operationId: {{ 'get' ~ r.name ~ 'ById' if op == 'get_by_id' else op ~ r.name }}
+      operationId: {{ operation_id(r, op) }}
       summary: {{ 'Get' if op == 'get_by_id' else op | capitalize }} {{ r.name }}{{ ' records' if op == 'list' else ' by ID' if item else '' }}
       tags: [{{ r.name | tojson }}]
 {%- if op == 'list' %}

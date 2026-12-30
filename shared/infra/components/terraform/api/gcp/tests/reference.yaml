@@ -1,0 +1,5 @@
+{%- set spec %}{% include 'shared/infra/components/terraform/api/tests/minimal.yaml' %}{% endset -%}
+{%- set document = spec | from_yaml -%}
+{%- set _ = document.components.update({'pathItems': {'cats': document.paths['/cats']}}) -%}
+{%- set _ = document.paths.update({'/cats': {'$ref': '#/components/pathItems/cats'}}) -%}
+{{ document | to_nice_yaml(indent=2) -}}

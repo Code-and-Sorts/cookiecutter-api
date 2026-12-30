@@ -1,0 +1,3 @@
+{% macro operation_id(resource, operation) -%}
+{{ 'get' ~ resource.name ~ 'ById' if operation == 'get_by_id' else operation ~ resource.name }}
+{%- endmacro %}

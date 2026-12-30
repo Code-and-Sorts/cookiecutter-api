@@ -55,14 +55,17 @@ variable "compute" {
     hosting = string
     sku     = string
     runtime = object({
-      name     = string
-      version  = string
-      handlers = map(string)
+      name    = string
+      version = string
+      handlers = map(object({
+        handler      = string
+        operation_id = optional(string)
+      }))
     })
     max_instances = optional(number, -1)
     app_settings  = optional(map(string), {})
   })
-  description = "Lambda memory, runtime, handlers, reserved concurrency (-1 uses the shared pool) and environment."
+  description = "Lambda memory, runtime, handlers, reserved concurrency (-1 uses the shared pool) and environment. Use one shared api handler or bind each handler to an OpenAPI operation_id."
 
   validation {
     condition     = var.compute.hosting == "lambda" && can(regex("^(128|256|512|1024|2048|4096|8192|10240)Mi$", var.compute.sku))
@@ -120,28 +123,14 @@ variable "database" {
 
 variable "gateway" {
   type = object({
-    sku             = string
-    capacity        = optional(number, 1)
-    health_endpoint = optional(string, "")
-    routes = list(object({
-      name       = string
-      endpoint   = string
-      operations = list(string)
-    }))
+    sku          = string
+    capacity     = optional(number, 1)
+    openapi_file = optional(string, "../../../../openapi.yaml")
   })
-  description = "Gateway tier and routes. OpenAPI and the optional health endpoint are public. Resource routes require an API key."
+  description = "Gateway tier and OpenAPI file relative to the component directory."
 
   validation {
     condition     = var.gateway.sku == "regional" && var.gateway.capacity == 1
     error_message = "API Gateway scales automatically. Use regional with capacity 1."
-  }
-
-  validation {
-    condition = (
-      var.gateway.health_endpoint != "openapi.json" &&
-      !contains(var.gateway.routes[*].endpoint, "openapi.json") &&
-      !contains(var.gateway.routes[*].endpoint, var.gateway.health_endpoint)
-    )
-    error_message = "OpenAPI, health and resource routes must have distinct paths."
   }
 }

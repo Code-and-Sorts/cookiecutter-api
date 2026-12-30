@@ -1,33 +1,15 @@
 locals {
-  operations = {
-    list      = { method = "GET", item = false }
-    get_by_id = { method = "GET", item = true }
-    create    = { method = "POST", item = false }
-    update    = { method = "PATCH", item = true }
-    replace   = { method = "PUT", item = true }
-    delete    = { method = "DELETE", item = true }
+  # APIM ignores OpenAPI security requirements. Isolate anonymous GETs from the subscription-protected API.
+  protected_paths = {
+    for path, operations in local.import_paths : path => operations
+    if !contains(values(local.public_paths), path)
   }
 
-  routes = merge([
-    for route in var.gateway.routes : {
-      for op in route.operations : "${route.endpoint}-${op}" => {
-        display_name = "${route.name} ${op}"
-        method       = local.operations[op].method
-        url_template = local.operations[op].item ? "/${route.endpoint}/{id}" : "/${route.endpoint}"
-        item         = local.operations[op].item
-      }
-    }
-  ]...)
-
-  # APIM requires a separate API for each path that does not require a subscription.
-  public_routes = merge(
-    {
-      openapi = { endpoint = "openapi.json", display_name = "OpenAPI description" }
-    },
-    var.gateway.health_endpoint == "" ? {} : {
-      health = { endpoint = var.gateway.health_endpoint, display_name = "Health check" }
-    },
-  )
+  backend_url = "https://${local.app_hostname}/api"
+  apim_spec = {
+    openapi = "3.0.3"
+    servers = [{ url = local.backend_url }]
+  }
 
   backend_policy = <<-XML
     <policies>
@@ -90,33 +72,49 @@ resource "azurerm_api_management_api" "api" {
   display_name          = var.name
   path                  = var.gateway.path
   protocols             = ["https"]
-  service_url           = "https://${local.app_hostname}/api"
+  service_url           = local.backend_url
   subscription_required = true
+
+  import {
+    content_format = "openapi+json"
+    content_value = jsonencode(merge(local.apim_spec, {
+      info  = { title = var.name, version = local.contract.info.version }
+      paths = local.protected_paths
+    }))
+  }
 
   subscription_key_parameter_names {
     header = "x-api-key"
     query  = "api-key"
   }
+
+  lifecycle {
+    precondition {
+      condition     = local.contract_valid
+      error_message = "Only the OpenAPI document and optional health GET may be public. Protect all resource routes with x-api-key."
+    }
+  }
 }
 
-resource "azurerm_api_management_api_operation" "api" {
-  for_each = local.routes
+# Import now manages operations. Deleting the old Terraform resources could delete newly imported operations.
+removed {
+  from = azurerm_api_management_api_operation.api
+  lifecycle {
+    destroy = false
+  }
+}
 
-  operation_id        = each.key
-  api_name            = azurerm_api_management_api.api.name
-  api_management_name = azurerm_api_management.this.name
-  resource_group_name = azurerm_resource_group.this["gateway"].name
-  display_name        = each.value.display_name
-  method              = each.value.method
-  url_template        = each.value.url_template
+removed {
+  from = azurerm_api_management_api_operation.public
+  lifecycle {
+    destroy = false
+  }
+}
 
-  dynamic "template_parameter" {
-    for_each = each.value.item ? ["id"] : []
-    content {
-      name     = template_parameter.value
-      type     = "string"
-      required = true
-    }
+removed {
+  from = azurerm_api_management_api_operation.health
+  lifecycle {
+    destroy = false
   }
 }
 
@@ -144,34 +142,25 @@ moved {
 }
 
 resource "azurerm_api_management_api" "public" {
-  for_each = local.public_routes
+  for_each = local.public_paths
 
   name                  = "${var.name}-${each.key}"
   resource_group_name   = azurerm_resource_group.this["gateway"].name
   api_management_name   = azurerm_api_management.this.name
   revision              = "1"
   display_name          = "${var.name} ${each.key}"
-  path                  = "${var.gateway.path}/${each.value.endpoint}"
+  path                  = "${var.gateway.path}${each.value}"
   protocols             = ["https"]
-  service_url           = "https://${local.app_hostname}/api"
+  service_url           = local.backend_url
   subscription_required = false
-}
 
-moved {
-  from = azurerm_api_management_api_operation.health[0]
-  to   = azurerm_api_management_api_operation.public["health"]
-}
-
-resource "azurerm_api_management_api_operation" "public" {
-  for_each = local.public_routes
-
-  operation_id        = each.key
-  api_name            = azurerm_api_management_api.public[each.key].name
-  api_management_name = azurerm_api_management.this.name
-  resource_group_name = azurerm_resource_group.this["gateway"].name
-  display_name        = each.value.display_name
-  method              = "GET"
-  url_template        = "/"
+  import {
+    content_format = "openapi+json"
+    content_value = jsonencode(merge(local.apim_spec, {
+      info  = { title = "${var.name} ${each.key}", version = local.contract.info.version }
+      paths = { "/" = { get = local.import_paths[each.value].get } }
+    }))
+  }
 }
 
 moved {
@@ -180,12 +169,12 @@ moved {
 }
 
 resource "azurerm_api_management_api_policy" "public" {
-  for_each = local.public_routes
+  for_each = local.public_paths
 
   api_name            = azurerm_api_management_api.public[each.key].name
   api_management_name = azurerm_api_management.this.name
   resource_group_name = azurerm_resource_group.this["gateway"].name
-  xml_content         = format(local.backend_policy, "\n    <rewrite-uri template=\"/${each.value.endpoint}\" />")
+  xml_content         = format(local.backend_policy, "\n    <rewrite-uri template=\"${each.value}\" />")
 }
 
 resource "azurerm_api_management_product" "api" {

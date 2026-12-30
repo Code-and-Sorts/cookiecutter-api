@@ -12,7 +12,7 @@ from copier_config import REPOSITORY, default
 from render_template import FIXTURES
 
 
-def check_sam(project: Path, paths: dict):
+def check_sam(project: Path, paths: dict, handlers: dict):
     # SAM uses CloudFormation tags. BaseLoader reads the route strings without evaluating them.
     (template,) = project.rglob("template.yaml")
     sam = yaml.load(template.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
@@ -26,6 +26,10 @@ def check_sam(project: Path, paths: dict):
                 route = event["Properties"]
                 key = (route["Path"], route["Method"].lower())
                 assert key not in registered, (project, key)
+                if handlers:
+                    operation_id = paths[key[0]][key[1]]["operationId"]
+                    target = handlers.get(operation_id, handlers.get(None))
+                    assert target == function["Properties"]["Handler"], (project, key, target)
                 registered[key] = route.get("Auth", {}).get("ApiKeyRequired", default_key) == "true"
     expected = {
         (path, method): operation.get("security") != []
@@ -68,8 +72,17 @@ def check_document(project: Path, cloud: str, infrastructure: bool) -> dict:
         assert operation.get("security", spec["security"]) == ([] if public else [{"Credential": []}]), (project, path)
     ids = [spec["paths"][path][method]["operationId"] for path, method in actual]
     assert len(ids) == len(set(ids)), project
+    handlers = {}
+    if infrastructure:
+        catalog = yaml.safe_load((project / "infra/stacks/catalog/api.yaml").read_text(encoding="utf-8"))
+        config = catalog["components"]["terraform"]["api"]["vars"]
+        assert not {"routes", "health_endpoint"}.intersection(config.get("gateway", {})), project
+        if cloud == "aws":
+            functions = config["compute"]["runtime"]["handlers"]
+            handlers = {f.get("operation_id"): f["handler"] for f in functions.values()}
+            assert len(handlers) == len(functions) and handlers.keys() in ({None}, set(ids)), project
     if cloud == "aws":
-        check_sam(project, spec["paths"])
+        check_sam(project, spec["paths"], handlers)
     return spec
 
 
@@ -79,7 +92,10 @@ def main():
         documents = []
         for service, options in default("infra_clouds").items():
             cloud = options["slug"]
-            for fixture, infra in [("single", False), ("multi", False), ("edge", False), ("single", True)]:
+            cases = [("single", False), ("multi", False), ("edge", False), ("single", True)]
+            if cloud == "aws":
+                cases.append(("edge", True))  # Check Lambda bindings for every operation, including PUT.
+            for fixture, infra in cases:
                 name = f"{cloud}-{fixture}{'-infra' if infra else ''}"
                 data = {"cloud_service": service, "include_infrastructure": infra}
                 if fixture != "single":

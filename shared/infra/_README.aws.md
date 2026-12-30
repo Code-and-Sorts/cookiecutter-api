@@ -9,10 +9,14 @@ the configured operations, with `{id}` on item routes. Resource routes require t
 in `x-api-key`. The gateway allows `GET /openapi.json`{% if health_endpoint %} and `GET /{{ health_endpoint }}`{% endif %} without a key. Keys identify clients for usage
 tracking. Add an authorizer if you need authenticated users.
 
+Terraform builds an OpenAPI 3.0.3 import for the REST API from the 3.1 contract. It sets the API key
+requirement per operation and adds Lambda proxy integrations. The application validates request bodies.
+
 {% if language == 'dotnet' -%}
 The deployment creates one function per operation, including OpenAPI{% if health_endpoint %} and health{% endif %}.
-The functions share a ZIP. The handler names in `compute.runtime.handlers` match the generated
-Lambda Annotations entry points in `{{ project_class_name }}.Api/template.yaml`.
+The functions share a ZIP. Each entry in `compute.runtime.handlers` pairs the OpenAPI `operation_id`
+with the Lambda Annotations `handler` in `{{ project_class_name }}.Api/template.yaml`.
+Keep the map keys stable when changing an operation ID so Terraform keeps the same function.
 {% else -%}
 One Lambda function handles every route, with the same entry point as `template.yaml`.
 {% endif -%}

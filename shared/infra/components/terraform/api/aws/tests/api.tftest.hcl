@@ -15,21 +15,14 @@ variables {
   compute = {
     hosting      = "lambda"
     sku          = "512Mi"
-    runtime      = { name = "python", version = "3.14", handlers = { api = "lambda_app.lambda_handler" } }
+    runtime      = { name = "python", version = "3.14", handlers = { api = { handler = "lambda_app.lambda_handler" } } }
     app_settings = { DYNAMODB_TABLE_NAME_PETS = "$${tables[\"pets\"]}" }
   }
   database = {
     capacity   = "serverless"
     containers = [{ name = "pets" }]
   }
-  gateway = {
-    sku             = "regional"
-    health_endpoint = "ready"
-    routes = [
-      { name = "Cat", endpoint = "cats", operations = ["list", "get_by_id", "create", "update", "replace", "delete"] },
-      { name = "Dog", endpoint = "dogs", operations = ["delete"] },
-    ]
-  }
+  gateway = { sku = "regional", openapi_file = "tests/contract.yaml" }
 }
 
 run "single_handler" {
@@ -51,16 +44,22 @@ run "single_handler" {
 
   assert {
     condition = (
+      local.openapi.openapi == "3.0.3" &&
+      jsondecode(aws_api_gateway_rest_api.api.body).paths["/cats"].get.operationId == "listCat" &&
       tolist(keys(local.openapi.paths["/cats"])) == tolist(["get", "post"]) &&
       tolist(keys(local.openapi.paths["/cats/{id}"])) == tolist(["delete", "get", "patch", "put"]) &&
       tolist(keys(local.openapi.paths["/dogs/{id}"])) == tolist(["delete"]) &&
       !contains(keys(local.openapi.paths), "/dogs") &&
       local.openapi.paths["/cats/{id}"].get.parameters[0].name == "id" &&
+      local.openapi.paths["/cats"].get.parameters[0].name == "limit" &&
+      !contains(keys(local.openapi.paths["/cats"].get.parameters[0].schema), "default") &&
+      local.openapi.paths["/cats/{id}"].patch.parameters[1].name == "X-User-Id" &&
+      local.openapi.paths["/cats/{id}"].patch.responses["400"].description == "Invalid input" &&
       local.openapi.paths["/dogs/{id}"].delete["x-amazon-apigateway-integration"].type == "aws_proxy" &&
       length(local.openapi.paths["/openapi.json"].get.security) == 0 &&
       length(local.openapi.paths["/ready"].get.security) == 0 &&
       length(local.openapi.paths["/cats"].get.security) == 1 &&
-      local.openapi.securityDefinitions.api_key.name == "x-api-key"
+      local.openapi.components.securitySchemes.Credential.name == "x-api-key"
     )
     error_message = "Expose only enabled methods and allow anonymous access only to OpenAPI and health."
   }
@@ -85,9 +84,17 @@ run "per_operation_handlers" {
       hosting       = "lambda"
       sku           = "1024Mi"
       max_instances = 5
-      runtime       = { name = "dotnet", version = "10", handlers = { Cat_list = "list", Cat_create = "create", openapi = "docs" } }
+      runtime = {
+        name    = "dotnet"
+        version = "10"
+        handlers = {
+          Cat_list   = { handler = "list", operation_id = "listCat" }
+          Cat_create = { handler = "create", operation_id = "createCat" }
+          openapi    = { handler = "docs", operation_id = "getApiDescription" }
+        }
+      }
     }
-    gateway = { sku = "regional", routes = [{ name = "Cat", endpoint = "cats", operations = ["list", "create"] }] }
+    gateway = { sku = "regional", openapi_file = "tests/minimal.yaml" }
     database = {
       capacity    = "provisioned"
       throughput  = 10
@@ -100,9 +107,11 @@ run "per_operation_handlers" {
   assert {
     condition = (
       length(aws_lambda_function.api) == 3 &&
-      local.targets.openapi == "openapi" &&
-      local.targets.Cat_list == "Cat_list" && local.targets.Cat_create == "Cat_create" &&
+      local.targets.getApiDescription == "openapi" &&
+      local.targets.listCat == "Cat_list" && local.targets.createCat == "Cat_create" &&
       aws_lambda_function.api["Cat_list"].reserved_concurrent_executions == 5 &&
+      aws_lambda_function.api["Cat_list"].handler == "list" &&
+      local.openapi.paths["/cats"].post["x-amazon-apigateway-integration"].uri == aws_lambda_function.api["Cat_create"].invoke_arn &&
       tolist(keys(local.openapi.paths)) == tolist(["/cats", "/openapi.json"])
     )
     error_message = "Route each method to its handler and omit disabled health."
@@ -124,38 +133,52 @@ run "invalid_settings" {
 
   variables {
     network  = { address_space = "10.0.0.0/28" }
-    compute  = { hosting = "lambda", sku = "FC1", runtime = { name = "provided", version = ".al2023", handlers = { api = "bootstrap" } } }
+    compute  = { hosting = "lambda", sku = "FC1", runtime = { name = "provided", version = ".al2023", handlers = { api = { handler = "bootstrap" } } } }
     database = { capacity = "provisioned", throughput = 0, containers = [] }
-    gateway  = { sku = "regional", capacity = 2, routes = [] }
+    gateway  = { sku = "regional", capacity = 2, openapi_file = "tests/contract.yaml" }
   }
 
   expect_failures = [var.network, var.compute, var.database, var.gateway]
 }
 
-run "reject_invalid_key_and_health_collision" {
+run "reject_invalid_partition_key" {
   command = plan
 
   variables {
     database = { capacity = "serverless", containers = [{ name = "pets", partition_key = ["/other"] }] }
-    gateway = {
-      sku             = "regional"
-      health_endpoint = "cats"
-      routes          = [{ name = "Cat", endpoint = "cats", operations = ["list"] }]
-    }
   }
 
-  expect_failures = [var.database, var.gateway]
+  expect_failures = [var.database]
 }
 
-run "reject_openapi_collision" {
+run "reject_unprotected_resource" {
   command = plan
 
   variables {
-    gateway = {
-      sku    = "regional"
-      routes = [{ name = "Cat", endpoint = "openapi.json", operations = ["list"] }]
-    }
+    gateway = { sku = "regional", openapi_file = "tests/insecure.yaml" }
   }
 
-  expect_failures = [var.gateway]
+  expect_failures = [aws_api_gateway_rest_api.api]
+}
+
+run "reject_handler_drift" {
+  command = plan
+
+  variables {
+    compute = {
+      hosting = "lambda"
+      sku     = "512Mi"
+      runtime = {
+        name    = "dotnet"
+        version = "10"
+        handlers = {
+          Cat_list = { handler = "list", operation_id = "listCat" }
+          openapi  = { handler = "docs", operation_id = "getApiDescription" }
+        }
+      }
+    }
+    gateway = { sku = "regional", openapi_file = "tests/minimal.yaml" }
+  }
+
+  expect_failures = [aws_api_gateway_rest_api.api]
 }

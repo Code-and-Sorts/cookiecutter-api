@@ -40,12 +40,8 @@ variables {
   }
 
   gateway = {
-    sku             = "Developer"
-    health_endpoint = "health"
-    routes = [
-      { name = "Cat", endpoint = "cats", operations = ["list", "get_by_id", "create", "update", "delete"] },
-      { name = "Puma", endpoint = "pumas", operations = ["replace"] },
-    ]
+    sku          = "Developer"
+    openapi_file = "tests/contract.yaml"
   }
 }
 
