@@ -9,6 +9,7 @@
     <OutputType>Exe</OutputType>
 {%- endif %}
 {%- if cloud_service == 'AWS Lambda' %}
+    <GenerateRuntimeConfigurationFiles>true</GenerateRuntimeConfigurationFiles>
     <AWSSuppressLambdaAnnotationsTelemetry>true</AWSSuppressLambdaAnnotationsTelemetry>
 {%- endif %}
     <ImplicitUsings>enable</ImplicitUsings>

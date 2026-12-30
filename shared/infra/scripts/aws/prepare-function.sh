@@ -17,5 +17,9 @@ corepack yarn workspaces focus --production
 cp -R dist node_modules package.json "$build/"
 {% else -%}
 dotnet publish {{ project_class_name }}.Api -c Release -r linux-x64 --self-contained false -o "$build"
+if [[ ! -s "$build/{{ project_class_name }}.Api.runtimeconfig.json" ]]; then
+  echo "Lambda requires {{ project_class_name }}.Api.runtimeconfig.json in the publish output." >&2
+  exit 1
+fi
 {% endif -%}
 rsync -r --delete --delete-excluded --exclude='.bin' "$build/" infra/.function/
