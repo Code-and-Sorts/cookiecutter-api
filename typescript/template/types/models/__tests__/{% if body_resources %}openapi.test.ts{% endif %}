@@ -1,0 +1,16 @@
+import { describe, expect, it } from '@jest/globals';
+import { z } from 'zod';
+import document from '../../../openapi.json' with { type: 'json' };
+import * as models from '@models';
+
+describe('OpenAPI request schemas', () => {
+{%- for resource in body_resources %}
+{%- for op in resource.operations if op in ['create', 'update', 'replace'] %}
+{%- set name = (op | capitalize) ~ '.' ~ resource.name %}
+    it('matches {{ name }} to its Zod validator', () => {
+        const schema = models.{{ resource.name }}{{ 'Update' if op == 'update' else 'Request' }}Schema;
+        expect(document.components.schemas['{{ name }}']).toEqual(z.toJSONSchema(schema));
+    });
+{%- endfor %}
+{%- endfor %}
+});

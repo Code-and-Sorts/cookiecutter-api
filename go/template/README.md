@@ -52,7 +52,7 @@ The resource functions use function-level keys (pass `?code=<key>` or the `x-fun
 {%- endif %} `CosmosDbEndpoint` and `CosmosDbDatabaseName` are required; leave `CosmosDbKey` empty to authenticate with Microsoft Entra ID (`DefaultAzureCredential`, which picks the managed identity named by `AZURE_CLIENT_ID`).
 {%- elif cloud_service == 'AWS Lambda' %}
 
-API Gateway passes the item id as the `{id}` path parameter (for example `/{{ resources[0].endpoint }}/{id}` in `template.yaml`). Every route{% if health_endpoint %} except `/{{ health_endpoint }}`{% endif %} requires an API key sent as `x-api-key: <value>`; step 5 of [Setup and Installation](#setup-and-installation) shows how to read it after deploying. `sam local start-api` does not enforce API keys. An API key identifies a caller but is not strong authentication; for that, add an IAM, Cognito or Lambda authorizer.
+API Gateway passes the item id as the `{id}` path parameter (for example `/{{ resources[0].endpoint }}/{id}` in `template.yaml`). Resource routes require an API key sent as `x-api-key: <value>`; step 5 of [Setup and Installation](#setup-and-installation) shows how to read it after deploying. `sam local start-api` does not enforce API keys. An API key identifies a caller but is not strong authentication; for that, add an IAM, Cognito or Lambda authorizer.
 {%- elif cloud_service == 'GCP Cloud Function' %}
 
 {% if include_infrastructure -%}
@@ -347,6 +347,7 @@ Dependency management is handled using [Go Modules](https://go.dev/ref/mod), ens
     'firestore_client': 'With `FIRESTORE_EMULATOR_HOST` set, the Firestore client connects to the emulator without credentials.',
     'sdk_note': 'Every AWS SDK reads the variable natively.',
 } -%}
+{% include 'shared/_README.openapi.md' %}
 {% include 'shared/_README.emulator.md' %}
 {% if include_infrastructure -%}
 {% include 'shared/_README.infra.md' %}

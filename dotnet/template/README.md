@@ -373,6 +373,7 @@ Resources that use the same container share its records: there is no type discri
     'firestore_client': 'The Firestore client is built with `EmulatorDetection.EmulatorOrProduction`, so with `FIRESTORE_EMULATOR_HOST` set it connects to the emulator without credentials.',
     'sdk_note': 'The AWS SDK reads the variable natively; when `sam local` runs without `env.emulator.json` it passes the variable empty, and the client then ignores it instead of failing.',
 } -%}
+{% include 'shared/_README.openapi.md' %}
 {% include 'shared/_README.emulator.md' %}
 {% if include_infrastructure -%}
 {% include 'shared/_README.infra.md' %}

@@ -71,14 +71,6 @@ def pytest_generate_tests(metafunc):
             _parametrize(metafunc, f"writer,{argname}", cases, "no pair of resources fits")
 
 
-def _probe_path(project: Project) -> str | None:
-    """A route that answers 200 once app code runs; it also starts a sam local container before the tests."""
-    if project.health_endpoint:
-        return f"/{project.health_endpoint}"
-    lister = next((r for r in project.resources if r.has("list")), None)
-    return f"/{lister.endpoint}" if lister else None
-
-
 @pytest.fixture(scope="session")
 def project(pytestconfig) -> Project:
     return pytestconfig.stash[PROJECT]
@@ -101,10 +93,9 @@ def recorder(request, pytestconfig, project):
 
 
 @pytest.fixture(scope="session")
-def api(pytestconfig, project, recorder):
+def api(pytestconfig, recorder):
     api = Api(pytestconfig.option.base_url)
-    if probe := _probe_path(project):
-        api.wait_until_ready(probe, pytestconfig.option.ready_timeout)
+    api.wait_until_ready("/openapi.json", pytestconfig.option.ready_timeout)
     if recorder:
         recorder.install(api.http)
     yield api

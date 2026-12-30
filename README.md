@@ -144,7 +144,7 @@ that only has a private endpoint.
 | Gateway | Regional REST API with a usage plan and API key | `regional`, one gateway |
 
 API Gateway invokes Lambda with REST API proxy events. Resource routes require `x-api-key`
-and the optional health route is open. Lambda runs in private subnets and accesses only the API's
+while OpenAPI and the optional health route are public. Lambda runs in private subnets and accesses only the API's
 DynamoDB tables through a VPC endpoint. Terraform manages the function ZIP, API deployment,
 CloudWatch logs and X-Ray tracing. Each Atmos workspace keeps its state and lock in S3.
 
@@ -158,7 +158,7 @@ CloudWatch logs and X-Ray tracing. Each Atmos workspace keeps its state and lock
 | Gateway | API Gateway with a restricted API key | `standard`, one automatically scaling gateway |
 
 API Gateway calls the function with a service account ID token. Resource routes require `x-api-key`
-and the optional health route is open. Direct calls to the function require IAM. The function uses
+while OpenAPI and the optional health route are public. Direct calls to the function require IAM. The function uses
 Direct VPC egress and Private Google Access to reach Firestore. Its service account can read and
 write only the API database. Terraform publishes the source through Cloud Build and stores state in GCS.
 
@@ -195,6 +195,17 @@ resources:
 `operations` can be any of `list`, `get_by_id`, `create`, `update` (PATCH), `replace` (PUT)
 and `delete`. Resources that share a `container` share their records.
 
+### OpenAPI
+
+Every project includes an OpenAPI 3.1 specification at `openapi.yaml`. It describes the selected
+resource operations, request and response bodies, authentication and optional health check.
+The application serves the JSON equivalent at `GET /api/openapi.json` on Azure and
+`GET /openapi.json` relative to the GCP function or gateway URL or the AWS stage URL.
+The route is public except on direct calls to IAM-protected GCP functions.
+
+Run `npx @redocly/cli@2.99.0 build-docs openapi.yaml` in the generated project and open
+`redoc-static.html` to browse the API. The generated README explains how to refresh the packaged JSON.
+
 ### Run locally
 
 Every project runs against a local database emulator in Docker, no cloud account needed:
@@ -224,7 +235,7 @@ Answer `include_infrastructure` to get an
 (OIDC only, no stored cloud keys). On Azure each stack deploys:
 
 - **API Management**, the only public entry point. Resource routes need an API key (`x-api-key`); the
-  health check is open. It calls the API with an Entra ID token for its managed identity.
+  health check and OpenAPI description are public. It calls the API with an Entra ID token for its managed identity.
 - **The API**, private: Azure Functions behind a private endpoint, or an internal Container Apps
   environment. App Service authentication admits only API Management's identity, so function keys are
   not used.
@@ -299,6 +310,10 @@ lints and tests the infrastructure for every language but never deploys it.
 ## Resources
 
 Below are the SDKs and frameworks used in the various templates.
+
+### OpenAPI tooling
+- [OpenAPI 3.1.2](https://spec.openapis.org/oas/v3.1.2.html) for the API contract
+- [Redocly CLI](https://redocly.com/docs/cli) for linting and documentation
 
 ### Python
 - [uv](https://docs.astral.sh/uv/) for dependency management
