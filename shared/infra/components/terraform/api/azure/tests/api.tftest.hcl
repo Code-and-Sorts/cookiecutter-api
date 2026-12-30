@@ -571,12 +571,22 @@ run "gateway_publishes_the_routes" {
   }
 
   assert {
-    condition     = azurerm_api_management_api.health[0].subscription_required == false && azurerm_api_management_api.health[0].path == "api/health"
+    condition = (
+      !azurerm_api_management_api.public["openapi"].subscription_required &&
+      azurerm_api_management_api.public["openapi"].path == "api/openapi.json" &&
+      azurerm_api_management_api_operation.public["openapi"].method == "GET" &&
+      strcontains(azurerm_api_management_api_policy.public["openapi"].xml_content, "<rewrite-uri template=\"/openapi.json\" />")
+    )
+    error_message = "The public OpenAPI operation must forward to the app's description."
+  }
+
+  assert {
+    condition     = azurerm_api_management_api.public["health"].subscription_required == false && azurerm_api_management_api.public["health"].path == "api/health"
     error_message = "The health check is open."
   }
 
   assert {
-    condition     = strcontains(azurerm_api_management_api_policy.health[0].xml_content, "<rewrite-uri template=\"/health\" />")
+    condition     = strcontains(azurerm_api_management_api_policy.public["health"].xml_content, "<rewrite-uri template=\"/health\" />")
     error_message = "The health API forwards to the app's health route."
   }
 
@@ -613,7 +623,7 @@ run "standard_v2_gateway_without_health" {
   }
 
   assert {
-    condition     = length(azurerm_api_management_api.health) == 0
+    condition     = tolist(keys(azurerm_api_management_api.public)) == tolist(["openapi"])
     error_message = "No health API without a health endpoint."
   }
 }
@@ -691,4 +701,17 @@ run "rejects_too_little_autoscale_throughput" {
   }
 
   expect_failures = [var.database]
+}
+
+run "reject_openapi_collision" {
+  command = plan
+
+  variables {
+    gateway = {
+      sku    = "Developer"
+      routes = [{ name = "Cat", endpoint = "openapi.json", operations = ["list"] }]
+    }
+  }
+
+  expect_failures = [var.gateway]
 }

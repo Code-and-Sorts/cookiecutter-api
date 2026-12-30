@@ -2,8 +2,8 @@
 # Infrastructure
 
 [Atmos](https://atmos.tools/) stacks and a Terraform component that deploy {{ project_name }} to {{ infra_cloud.name }}.
-Every stack (environment) gets the same resources; only its region and tiers differ. API keys go in the
-`x-api-key` header{% if health_endpoint %}; the health check is open{% endif %}.
+Every stack (environment) gets the same resources. Only its region and tiers differ. Send the API key in the
+`x-api-key` header for resource routes. The gateway allows public access to the OpenAPI description{% if health_endpoint %} and health check{% endif %}.
 
 ## Layout
 

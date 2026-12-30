@@ -1,0 +1,27 @@
+    def test_openapi_matches_registered_routes():
+{%- if cloud_service == 'Azure Function App' %}
+        trigger = _FUNCTIONS["openapi"].get_trigger()
+        assert trigger.auth_level == func.AuthLevel.ANONYMOUS
+        status, content_type, document = _call("openapi", _request("GET", "openapi.json"))
+        registered = {
+            (str(method), "/" + fn.get_trigger().route)
+            for fn in _FUNCTIONS.values()
+            for method in fn.get_trigger().methods
+        }
+{%- else %}
+        status, content_type, document = _call({% if cloud_service == 'AWS Lambda' %}_event("GET", "/openapi.json"){% else %}"GET", "/openapi.json"{% endif %})
+        registered = {
+            (method, "/" + endpoint + ("/{id}" if item else ""))
+            for endpoint, routes in blueprints.ROUTES.items()
+            for method, item in routes
+        }
+{%- endif %}
+        assert (status, content_type) == (200, "application/json")
+        assert document == json.loads(Path(__file__).with_name("openapi.json").read_bytes())
+        assert document["openapi"].startswith("3.1.")
+        assert registered == {
+            (method.upper(), path)
+            for path, operations in document["paths"].items()
+            for method in operations
+            if method in {"get", "post", "put", "patch", "delete", "options", "head", "trace"}
+        }

@@ -44,6 +44,7 @@ public static class DependencyInjection
 
     public static IServiceCollection AddHandlers(this IServiceCollection services)
     {
+        services.AddSingleton<IResourceHandler, Docs>();
 {%- for resource in resources %}
         services.AddSingleton<IResourceHandler, {{ resource.name }}Handler>();
 {%- endfor %}

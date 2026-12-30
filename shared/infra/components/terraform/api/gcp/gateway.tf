@@ -32,15 +32,27 @@ locals {
       api_key = { type = "apiKey", name = "x-api-key", in = "header" }
     }
     security = [{ api_key = [] }]
-    paths = merge(local.paths, var.gateway.health_endpoint == "" ? {} : {
-      "/${var.gateway.health_endpoint}" = {
-        get = {
-          operationId = "health"
-          security    = []
-          responses   = { "200" = { description = "Healthy" } }
+    paths = merge(
+      local.paths,
+      {
+        "/openapi.json" = {
+          get = {
+            operationId = "openapi"
+            security    = []
+            responses   = { "200" = { description = "OpenAPI description" } }
+          }
         }
-      }
-    })
+      },
+      var.gateway.health_endpoint == "" ? {} : {
+        "/${var.gateway.health_endpoint}" = {
+          get = {
+            operationId = "health"
+            security    = []
+            responses   = { "200" = { description = "Healthy" } }
+          }
+        }
+      },
+    )
   }
 }
 

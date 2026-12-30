@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 import azure.functions as func
 import pytest
@@ -53,6 +54,7 @@ _WRITE_ROUTES = [route for route in _ROUTES if route[7] in {{ writes }}]
 
 
 def describe_function_app():
+{% include 'python/_openapi_test.jinja' %}
     @pytest.mark.parametrize("module, name, method, route, item_id, body, query, action, args, status", _ROUTES)
     def test_registers_{{ function_auth_level }}_level_route(module, name, method, route, item_id, body, query, action, args, status):
         trigger = _FUNCTIONS[name].get_trigger()
@@ -68,7 +70,7 @@ def describe_function_app():
 {%- endif %}
 
     def test_registers_only_the_enabled_operations():
-        assert set(_FUNCTIONS) == {route[1] for route in _ROUTES}{% if health_endpoint %} | {"health"}{% endif %}
+        assert set(_FUNCTIONS) == {route[1] for route in _ROUTES} | {"openapi"}{% if health_endpoint %} | {"health"}{% endif %}
 
     @pytest.mark.parametrize("module, name, method, route, item_id, body, query, action, args, status", _ROUTES)
     def test_routes_to_controller(module, name, method, route, item_id, body, query, action, args, status):

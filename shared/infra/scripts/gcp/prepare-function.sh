@@ -16,4 +16,4 @@ files=(*.cs *.csproj Controllers Handlers Interfaces Models Repositories Service
 {% endif -%}
 rsync -r --delete --delete-excluded --exclude='*_test.*' --exclude='__tests__' \
   --exclude='__pycache__' --exclude='bin' --exclude='obj' --exclude='.*' \
-  "${files[@]}" {{ '../' if language == 'dotnet' }}infra/.function/
+  openapi.json "${files[@]}" {{ '../' if language == 'dotnet' }}infra/.function/

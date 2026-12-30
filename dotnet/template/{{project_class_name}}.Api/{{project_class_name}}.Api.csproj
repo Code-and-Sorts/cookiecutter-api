@@ -16,6 +16,9 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="openapi.json" LogicalName="openapi.json" />
+  </ItemGroup>
+  <ItemGroup>
 {%- if cloud_service == 'Azure Function App' %}
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
 {%- endif %}

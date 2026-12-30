@@ -6,11 +6,11 @@ client ──x-api-key──▶ API Gateway ──proxy event──▶ Lambda �
 
 Use the `api_url` output as the base URL. It includes the stage. The regional REST API exposes only
 the configured operations, with `{id}` on item routes. Resource routes require the usage plan's API key
-in `x-api-key`{% if health_endpoint %}. Only `GET /{{ health_endpoint }}` is open{% endif %}. Keys identify clients for usage
+in `x-api-key`. The gateway allows `GET /openapi.json`{% if health_endpoint %} and `GET /{{ health_endpoint }}`{% endif %} without a key. Keys identify clients for usage
 tracking. Add an authorizer if you need authenticated users.
 
 {% if language == 'dotnet' -%}
-The deployment creates one function per operation{% if health_endpoint %} plus a health function{% endif %}.
+The deployment creates one function per operation, including OpenAPI{% if health_endpoint %} and health{% endif %}.
 The functions share a ZIP. The handler names in `compute.runtime.handlers` match the generated
 Lambda Annotations entry points in `{{ project_class_name }}.Api/template.yaml`.
 {% else -%}

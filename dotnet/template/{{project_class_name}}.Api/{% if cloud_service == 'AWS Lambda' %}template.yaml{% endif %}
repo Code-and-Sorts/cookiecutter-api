@@ -149,6 +149,19 @@ Resources:
             Method: DELETE
 {%- endif %}
 {%- endfor %}
+  OpenApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: {{ handler(project_class_name, 'Docs', 'openapi') }}
+      CodeUri: ./
+      Events:
+        OpenApi:
+          Type: Api
+          Properties:
+            Path: /openapi.json
+            Method: GET
+            Auth:
+              ApiKeyRequired: false
 {%- if health_endpoint %}
   HealthFunction:
     Type: AWS::Serverless::Function

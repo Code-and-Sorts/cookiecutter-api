@@ -8,8 +8,8 @@ client ──x-api-key──▶ API Management ──Entra ID token──▶ API
 ```
 
 - **API Management** is the only public entry point. Resource routes need an API key in the `x-api-key` header
-  (or the `api-key` query parameter){% if health_endpoint %}; `GET /api/{{ health_endpoint }}` is open{% endif %}. It calls the API with an
-  Entra ID token for its own managed identity.
+  (or the `api-key` query parameter). It allows `GET /api/openapi.json`{% if health_endpoint %} and `GET /api/{{ health_endpoint }}`{% endif %} without a key.
+  It calls the API with an Entra ID token for its own managed identity.
 - **The API** runs on Azure Functions (Flex Consumption, an App Service plan or Premium) or on Azure Container Apps.
   It has no public endpoint: Functions answer only on a private endpoint, Container Apps run in an internal
   environment. App Service authentication rejects any request without a token for the API's Entra ID application

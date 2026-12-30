@@ -3,6 +3,7 @@ import * as ff from '@google-cloud/functions-framework';
 import { context } from '@opentelemetry/api';
 import {
   errorResponse,
+  notAllowed,
 {%- if health_endpoint %}
   healthRoutes,
 {%- endif %}
@@ -12,6 +13,7 @@ import {
   {{ resource.name | to_lower_camel }}Routes,
 {%- endfor %}
 } from '@routes';
+import document from './openapi.json' with { type: 'json' };
 import { INVALID_JSON_MESSAGE, runWithSignal, traceContext } from '@utils';
 
 type Next = (error?: unknown) => Promise<void>;
@@ -50,6 +52,9 @@ const route = async (req: ff.Request, res: ff.Response): Promise<void> => {
       return notFound(res);
     }
     switch (endpoint) {
+      case 'openapi.json':
+        if (id !== undefined) return notFound(res);
+        return req.method === 'GET' ? jsonResponse(res, 200, document) : notAllowed(res);
 {%- if health_endpoint %}
       case '{{ health_endpoint }}':
         return id === undefined ? await healthRoutes(req, res) : notFound(res);

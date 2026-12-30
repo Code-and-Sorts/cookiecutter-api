@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 import flask
 import pytest
@@ -49,6 +50,7 @@ _ROUTES = [
 _WRITE_ROUTES = [route for route in _ROUTES if route[4] in {{ writes }}]
 
 _NOT_ALLOWED = [
+    ("POST", "/openapi.json"),
 {%- if health_endpoint %}
     ("POST", "/{{ health_endpoint }}"),
 {%- endif %}
@@ -80,6 +82,7 @@ _BODY_ROUTES = [
 
 
 def describe_api():
+{% include 'python/_openapi_test.jinja' %}
     @pytest.mark.parametrize("module, method, path, data, action, args, status", _ROUTES)
     def test_routes_to_controller(module, method, path, data, action, args, status):
         controller = AsyncMock()

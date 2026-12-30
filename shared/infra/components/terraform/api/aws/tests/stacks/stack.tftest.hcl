@@ -20,10 +20,10 @@ run "stack_plans" {
 
   assert {
     condition = (
-      length(local.routes) == length(flatten(var.gateway.routes[*].operations)) + (var.gateway.health_endpoint == "" ? 0 : 1) &&
+      length(local.routes) == length(flatten(var.gateway.routes[*].operations)) + 1 + (var.gateway.health_endpoint == "" ? 0 : 1) &&
       toset(values(local.targets)) == toset(keys(aws_lambda_function.api)) &&
-      alltrue([for id, route in local.routes : length(local.openapi.paths[route.path][route.method].security) == (id == "health" ? 0 : 1)])
+      alltrue([for id, route in local.routes : length(local.openapi.paths[route.path][route.method].security) == (contains(["openapi", "health"], id) ? 0 : 1)])
     )
-    error_message = "Every enabled route needs a handler. Only the health check can omit the API key."
+    error_message = "Every enabled route needs a handler. Only OpenAPI and health can omit the API key."
   }
 }

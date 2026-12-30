@@ -30,6 +30,7 @@ import { NotFoundError, ValidationError } from '@errors';
 import { EventEmitter } from 'node:events';
 {%- endif %}
 import { {% if gcp %}currentSignal, {% endif %}logger, loggerProvider } from '@utils';
+import document from '../openapi.json' with { type: 'json' };
 import { MockFn, mockController } from '../test/mocks';
 
 {% if gcp -%}
@@ -112,6 +113,25 @@ describe('routing', () => {
     });
 
     afterEach(() => logError.mockRestore());
+
+    it('serves the OpenAPI document on GET /openapi.json only', async () => {
+        expect(await send('GET', '/openapi.json')).toEqual({ status: 200, body: document });
+        expect((await send('POST', '/openapi.json')).status).toBe(405);
+        expect(await send('GET', '/openapi.json/extra')).toEqual(notFound);
+    });
+
+    it('dispatches exactly the documented resource operations', async () => {
+        const paths: Record<string, object> = document.paths;
+        for (const endpoint of [{% for resource in resources %}'/{{ resource.endpoint }}'{{ ', ' if not loop.last }}{% endfor %}]) {
+            for (const path of [endpoint, endpoint + '/{id}']) {
+                for (const verb of ['get', 'post', 'patch', 'put', 'delete']) {
+                    const response = await send(verb.toUpperCase(), path.replace('{id}', mockId), { name: 'test' });
+                    const enabled = Object.hasOwn(paths[path] ?? {}, verb);
+                    expect([path, verb, response.status]).toEqual([path, verb, enabled ? (verb === 'post' ? 201 : 200) : 405]);
+                }
+            }
+        }
+    });
 {%- if health_endpoint %}
 
     it('should dispatch GET /{{ health_endpoint }} to the health check', async () => {

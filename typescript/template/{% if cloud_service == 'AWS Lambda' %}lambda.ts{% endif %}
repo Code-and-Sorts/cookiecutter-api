@@ -2,6 +2,8 @@ import { context } from '@opentelemetry/api';
 import { APIGatewayProxyEvent, APIGatewayProxyResult } from 'aws-lambda';
 import {
   errorResponse,
+  jsonResponse,
+  notAllowed,
 {%- if health_endpoint %}
   healthRoutes,
 {%- endif %}
@@ -10,6 +12,7 @@ import {
   {{ resource.name | to_lower_camel }}Routes,
 {%- endfor %}
 } from '@routes';
+import document from './openapi.json' with { type: 'json' };
 import { flushLogs, traceContext } from '@utils';
 
 // template.yaml maps only the enabled operations; API Gateway answers other paths and methods itself.
@@ -23,6 +26,9 @@ const dispatch = async (event: APIGatewayProxyEvent): Promise<APIGatewayProxyRes
       return notFound();
     }
     switch (endpoint) {
+      case 'openapi.json':
+        if (id !== undefined) return notFound();
+        return event.httpMethod === 'GET' ? jsonResponse(200, document) : notAllowed();
 {%- if health_endpoint %}
       case '{{ health_endpoint }}':
         return id === undefined ? await healthRoutes(event) : notFound();

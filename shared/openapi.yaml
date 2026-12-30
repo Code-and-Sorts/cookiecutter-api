@@ -1,6 +1,12 @@
 {%- set direct_gcp = cloud_service == 'GCP Cloud Function' and not include_infrastructure -%}
 {%- set direct_azure = cloud_service == 'Azure Function App' and not include_infrastructure -%}
 {%- set methods = dict(list='get', create='post', get_by_id='get', update='patch', replace='put', delete='delete') -%}
+{%- set iam_errors %}
+        "401":
+          description: Missing or invalid identity token
+        "403":
+          description: Caller cannot invoke the function
+{%- endset -%}
 openapi: 3.1.2
 info:
   title: {{ project_name | tojson }}
@@ -20,15 +26,27 @@ servers:
 security:
   - Credential: []
 tags:
-{%- if health_endpoint %}
   - name: _system
-    description: Service availability
-{%- endif %}
+    description: API description and availability
 {%- for r in path_resources %}
   - name: {{ r.name | tojson }}
     description: Operations on {{ r.name }} records
 {%- endfor %}
 paths:
+  /openapi.json:
+    get:
+      operationId: getApiDescription
+      summary: Read the OpenAPI description
+      tags: [_system]
+{%- if not direct_gcp %}
+      security: []
+{%- endif %}
+      responses:{{ iam_errors if direct_gcp else '' }}
+        "200":
+          description: OpenAPI 3.1 document
+          content:
+            application/json:
+              schema: {type: object}
 {%- if health_endpoint %}
   /{{ health_endpoint }}:
     get:
@@ -38,7 +56,7 @@ paths:
 {%- if not direct_gcp %}
       security: []
 {%- endif %}
-      responses:
+      responses:{{ iam_errors if direct_gcp else '' }}
         "200":
           description: Service is healthy
           content:
@@ -109,8 +127,11 @@ paths:
         "404":
           $ref: '#/components/responses/NotFound'
 {%- endif %}
+{%- if direct_gcp %}{{ iam_errors }}
+{%- else %}
         "{{ '401' if cloud_service == 'Azure Function App' else '403' }}":
           description: The platform rejected the credential
+{%- endif %}
         "500":
           $ref: '#/components/responses/InternalError'
 {%- endfor %}

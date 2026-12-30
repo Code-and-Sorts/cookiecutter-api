@@ -28,7 +28,7 @@ def check_document(project: Path, cloud: str, infrastructure: bool) -> dict:
         "list": "get", "get_by_id": "get", "create": "post",
         "update": "patch", "replace": "put", "delete": "delete",
     }
-    expected = set()
+    expected = {("/openapi.json", "get")}
     if health := answers.get("health_endpoint"):
         expected.add((f"/{health}", "get"))
     for resource in answers["resources"]:
@@ -37,6 +37,10 @@ def check_document(project: Path, cloud: str, infrastructure: bool) -> dict:
             expected.add((f"/{resource['endpoint']}{suffix}", methods[op]))
     actual = {(path, key) for path, item in spec["paths"].items() for key in item if key != "parameters"}
     assert expected == actual, (project, expected ^ actual)
+    for path, method in actual:
+        operation = spec["paths"][path][method]
+        public = path in ("/openapi.json", f"/{health}") and (infrastructure or cloud != "gcp")
+        assert operation.get("security", spec["security"]) == ([] if public else [{"Credential": []}]), (project, path)
     ids = [spec["paths"][path][method]["operationId"] for path, method in actual]
     assert len(ids) == len(set(ids)), project
     return spec

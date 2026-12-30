@@ -6,9 +6,9 @@ client ──x-api-key──▶ API Gateway ──ID token──▶ Cloud Run fu
 
 API Gateway publishes only the configured methods and paths, without a prefix. The API key is
 restricted to the gateway's managed service. It identifies a calling project and does not authenticate
-a user.{% if health_endpoint %} Only `GET /{{ health_endpoint }}` is open at the gateway.{% endif %}
+a user. The gateway allows `GET /openapi.json`{% if health_endpoint %} and `GET /{{ health_endpoint }}`{% endif %} without a key.
 The gateway's service account has `roles/run.invoker` on the function. Direct calls to the
-function URL require IAM{% if health_endpoint %}, including health{% endif %}. Check inherited invoker
+function URL require IAM, including OpenAPI{% if health_endpoint %} and health{% endif %}. Check inherited invoker
 grants if you need the gateway to be the sole caller.
 
 The function sends outbound traffic through a dedicated VPC subnet with Private Google Access.

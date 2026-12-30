@@ -1,5 +1,6 @@
 {%- if cloud_service == 'Azure Function App' -%}
 from . import (
+    _openapi,
 {%- if health_endpoint %}
     health,
 {%- endif %}
@@ -9,6 +10,7 @@ from . import (
 )
 
 BLUEPRINTS = [
+    _openapi.bp,
 {%- if health_endpoint %}
     health.bp,
 {%- endif %}
@@ -20,6 +22,7 @@ BLUEPRINTS = [
 __all__ = ["BLUEPRINTS"]
 {%- else -%}
 from . import (
+    _openapi,
 {%- if health_endpoint %}
     health,
 {%- endif %}
@@ -32,6 +35,7 @@ from . import (
 ROUTES = {
     module.ENDPOINT: module.ROUTES
     for module in (
+        _openapi,
 {%- if health_endpoint %}
         health,
 {%- endif %}

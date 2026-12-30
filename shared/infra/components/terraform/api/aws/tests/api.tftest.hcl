@@ -57,11 +57,12 @@ run "single_handler" {
       !contains(keys(local.openapi.paths), "/dogs") &&
       local.openapi.paths["/cats/{id}"].get.parameters[0].name == "id" &&
       local.openapi.paths["/dogs/{id}"].delete["x-amazon-apigateway-integration"].type == "aws_proxy" &&
+      length(local.openapi.paths["/openapi.json"].get.security) == 0 &&
       length(local.openapi.paths["/ready"].get.security) == 0 &&
       length(local.openapi.paths["/cats"].get.security) == 1 &&
       local.openapi.securityDefinitions.api_key.name == "x-api-key"
     )
-    error_message = "Expose only enabled methods and allow anonymous access only to health."
+    error_message = "Expose only enabled methods and allow anonymous access only to OpenAPI and health."
   }
 
   assert {
@@ -84,7 +85,7 @@ run "per_operation_handlers" {
       hosting       = "lambda"
       sku           = "1024Mi"
       max_instances = 5
-      runtime       = { name = "dotnet", version = "10", handlers = { Cat_list = "list", Cat_create = "create" } }
+      runtime       = { name = "dotnet", version = "10", handlers = { Cat_list = "list", Cat_create = "create", openapi = "docs" } }
     }
     gateway = { sku = "regional", routes = [{ name = "Cat", endpoint = "cats", operations = ["list", "create"] }] }
     database = {
@@ -98,10 +99,11 @@ run "per_operation_handlers" {
 
   assert {
     condition = (
-      length(aws_lambda_function.api) == 2 &&
+      length(aws_lambda_function.api) == 3 &&
+      local.targets.openapi == "openapi" &&
       local.targets.Cat_list == "Cat_list" && local.targets.Cat_create == "Cat_create" &&
       aws_lambda_function.api["Cat_list"].reserved_concurrent_executions == 5 &&
-      tolist(keys(local.openapi.paths)) == tolist(["/cats"])
+      tolist(keys(local.openapi.paths)) == tolist(["/cats", "/openapi.json"])
     )
     error_message = "Route each method to its handler and omit disabled health."
   }
@@ -143,4 +145,17 @@ run "reject_invalid_key_and_health_collision" {
   }
 
   expect_failures = [var.database, var.gateway]
+}
+
+run "reject_openapi_collision" {
+  command = plan
+
+  variables {
+    gateway = {
+      sku    = "regional"
+      routes = [{ name = "Cat", endpoint = "openapi.json", operations = ["list"] }]
+    }
+  }
+
+  expect_failures = [var.gateway]
 }

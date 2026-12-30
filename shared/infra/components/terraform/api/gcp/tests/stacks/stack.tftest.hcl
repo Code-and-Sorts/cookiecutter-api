@@ -26,8 +26,8 @@ run "stack_plans" {
   assert {
     condition = (
       length(flatten([for path in values(local.openapi.paths) : keys(path)])) ==
-      length(flatten(var.gateway.routes[*].operations)) + (var.gateway.health_endpoint == "" ? 0 : 1)
+      length(flatten(var.gateway.routes[*].operations)) + 1 + (var.gateway.health_endpoint == "" ? 0 : 1)
     )
-    error_message = "The gateway must publish exactly the enabled operations and optional health check."
+    error_message = "The gateway must publish exactly the enabled operations, OpenAPI and optional health check."
   }
 }

@@ -3,6 +3,7 @@ package function
 
 import (
 	"context"
+	_ "embed"
 	"errors"
 	"net/http"
 	"os"
@@ -17,6 +18,9 @@ import (
 	"{{project_endpoint}}/utils"
 )
 
+//go:embed openapi.json
+var openAPIDocument string
+
 func init() {
 	logs, err := utils.SetupLogging(context.Background())
 	utils.ExitOnError("Failed to set up logging", err)
@@ -30,6 +34,7 @@ func newAPI() http.Handler {
 	client := newFirestoreClient()
 
 	router := handlers.NewRouter()
+	handlers.RegisterOpenAPIRoute(router, openAPIDocument)
 {%- if health_endpoint %}
 	handlers.RegisterHealthRoute(router)
 {%- endif %}
