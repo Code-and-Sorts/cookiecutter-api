@@ -70,7 +70,7 @@ rendered with two resources (`Cat` and `Dog`) and republished on every push to `
 
 ### Supported infrastructure
 
-`include_infrastructure` works with every language on Azure and Google Cloud. Both use the same Atmos
+`include_infrastructure` works with every language on Azure, Google Cloud and AWS. All three use the same Atmos
 stack layout, a public gateway with API keys, authenticated compute and a database accessed through
 a service identity. Each stack can override the defaults below.
 
@@ -134,9 +134,19 @@ that only has a private endpoint.
 | Application Insights | Requests, dependencies and traces from the API and API Management, and the API's OpenTelemetry logs |
 | Diagnostic settings | Platform logs of the function app, API Management and Cosmos DB |
 
-#### <img src="./.docs/imgs/aws.svg" height="18"> AWS 🚧
+#### <img src="./.docs/imgs/aws.svg" height="18"> AWS ✅
 
-Planned: Lambda, DynamoDB and API Gateway with the same stacks.
+| Setting | Service | Default |
+| --- | --- | --- |
+| Region | Shared by API Gateway, Lambda and DynamoDB | `us-east-1` |
+| Compute | Lambda Linux x86_64, from 128 MiB to 10 GiB | `lambda`, `512Mi` |
+| Database | DynamoDB, one table per unique container | `serverless` (on-demand), or `provisioned` |
+| Gateway | Regional REST API with a usage plan and API key | `regional`, one gateway |
+
+API Gateway invokes Lambda with REST API proxy events. Resource routes require `x-api-key`
+and the optional health route is open. Lambda runs in private subnets and accesses only the API's
+DynamoDB tables through a VPC endpoint. Terraform manages the function ZIP, API deployment,
+CloudWatch logs and X-Ray tracing. Each Atmos workspace keeps its state and lock in S3.
 
 #### <img src="./.docs/imgs/google-cloud.svg" height="18"> GCP ✅
 
@@ -208,7 +218,7 @@ Python app's logs itself, and Go, which has no Azure Monitor exporter, stays on 
 
 ### Infrastructure (Atmos and Terraform)
 
-Answer `include_infrastructure` (Azure or GCP) to get an
+Answer `include_infrastructure` to get an
 `infra/` folder with [Atmos](https://atmos.tools/) stacks and a Terraform component, and a
 `.github/workflows/deploy.yml` that plans on pull requests and deploys every stack in order on `main`
 (OIDC only, no stored cloud keys). On Azure each stack deploys:
@@ -264,6 +274,21 @@ infra_environments:
   - name: prod
     region: us-east1
     compute_sku: 2Gi
+```
+
+On AWS the deploy stack has the same fields. For provisioned DynamoDB tables, throughput sets
+read and write units per table.
+
+```yaml
+cloud_service: AWS Lambda
+include_infrastructure: true
+infra_environments:
+  - name: dev
+  - name: prod
+    region: us-west-2
+    compute_sku: 1024Mi
+    database_capacity: provisioned
+    database_throughput: 10
 ```
 
 The component's Terraform tests plan against mocked providers (`terraform test`), so they run without a

@@ -6,6 +6,8 @@ infra/components/terraform/**/*.terraform.tfvars.json
 infra/components/terraform/**/*.planfile
 {% if cloud_service == 'GCP Cloud Function' %}
 gha-creds-*.json
+{%- endif %}
+{%- if cloud_service in ['GCP Cloud Function', 'AWS Lambda'] %}
 infra/.function/
 infra/components/terraform/api/function.zip
 {%- endif %}

@@ -22,7 +22,7 @@ language:
 
 project_name:
   type: str
-  default: "Cookiecutter API"
+  default: "Example Api"
   # Copier skips validators on derived (when: false) values, so they are checked here.
   validator: >-
     {%- set project_slug = project_name.lower().replace(' ', '_') -%}
@@ -361,6 +361,30 @@ infra_clouds:
         skus:
           standard:
             max_capacity: 1
+    AWS Lambda:
+      name: AWS
+      slug: aws
+      region: us-east-1
+      compute:
+        default: lambda
+        hostings:
+          lambda:
+            sku: 512Mi
+            skus: "^(128|256|512|1024|2048|4096|8192|10240)Mi\\Z"
+            container: false
+      database:
+        default: serverless
+        capacities:
+          serverless: {}
+          provisioned:
+            throughput: 5
+            min: 1
+            step: 1
+      gateway:
+        default: regional
+        skus:
+          regional:
+            max_capacity: 1
 
 infra_tools:
   type: yaml
@@ -573,6 +597,11 @@ infra_gcp_dir:
   type: str
   when: false
   default: "{{ 'infra' if include_infrastructure and infra_cloud.slug == 'gcp' else '' }}"
+
+infra_aws_dir:
+  type: str
+  when: false
+  default: "{{ 'infra' if include_infrastructure and infra_cloud.slug == 'aws' else '' }}"
 
 infra_containers:
   type: bool

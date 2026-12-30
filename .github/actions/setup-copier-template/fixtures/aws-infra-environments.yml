@@ -1,0 +1,7 @@
+infra_environments:
+  - name: dev
+  - name: prod
+    region: us-west-2
+    compute_sku: 1024Mi
+    database_capacity: provisioned
+    database_throughput: 10

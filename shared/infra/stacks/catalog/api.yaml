@@ -62,6 +62,36 @@ components:
 {%- for c in containers %}
             FIRESTORE_COLLECTION_{{ c.env_key }}: "{{ c.container }}"
 {%- endfor %}
+{%- elif cloud_service == 'AWS Lambda' %}
+          runtime:
+{%- if language == 'dotnet' %}
+{%- from 'dotnet/_aws.jinja' import handler %}
+            name: dotnet
+            version: "{{ runtime.dotnet }}"
+            handlers:
+{%- for resource in resources %}
+{%- for operation in resource.operations %}
+              {{ resource.name }}_{{ operation }}: {{ handler(project_class_name, resource.name, operation) }}
+{%- endfor %}
+{%- endfor %}
+{%- if health_endpoint %}
+              health: {{ handler(project_class_name, 'Health', 'health') }}
+{%- endif %}
+{%- else %}
+{%- set name, version, entry = {
+  'go': ('provided', '.al2023', 'bootstrap'),
+  'python': ('python', runtime.python, 'lambda_app.lambda_handler'),
+  'typescript': ('nodejs', runtime.node ~ '.x', 'dist/lambda.handler'),
+}[language] %}
+            name: {{ name }}
+            version: "{{ version }}"
+            handlers:
+              api: {{ entry }}
+{%- endif %}
+          app_settings:
+{%- for c in containers %}
+            DYNAMODB_TABLE_NAME_{{ c.env_key }}: '${tables["{{ c.container }}"]}'
+{%- endfor %}
 {%- endif %}
         database:
           containers:

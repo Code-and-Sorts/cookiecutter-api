@@ -101,7 +101,7 @@ Resource functions use the `function` auth level, so calls need a function key (
 {%- endif %}
 {%- if cloud_service == 'AWS Lambda' %}
 
-Resource routes require an API key, sent as the `x-api-key` header{% if health_endpoint %}; the health check does not{% endif %}. `sam deploy` creates the key, and the stack's `{{ project_class_name }}ApiKeyId` output names it: read the value with `aws apigateway get-api-key --api-key <id> --include-value --query value --output text`. `sam local start-api` does not enforce API keys. An API key identifies a caller but is not strong authentication; for that, add an IAM, Cognito or Lambda authorizer.
+Resource routes require an API key, sent as the `x-api-key` header{% if health_endpoint %}; the health check does not{% endif %}. {% if include_infrastructure %}Read the key with `terraform output -raw api_key` in `infra/components/terraform/api`.{% else %}`sam deploy` creates the key, and the stack's `{{ project_class_name }}ApiKeyId` output names it: read the value with `aws apigateway get-api-key --api-key <id> --include-value --query value --output text`.{% endif %} `sam local start-api` does not enforce API keys. An API key identifies a caller but is not strong authentication; for that, add an IAM, Cognito or Lambda authorizer.
 
 API Gateway only forwards the routes declared in `template.yaml`: for any other path or method it answers `403 {"message": "Missing Authentication Token"}` itself, without invoking the function. The function's own 404 and 405 answers apply when it is invoked some other way.
 {%- endif %}
@@ -373,6 +373,10 @@ Settings are read from environment variables (case-insensitive).
 {%- endfor %}
 
 5. Deploy to AWS
+{%- if include_infrastructure %}
+
+    Follow [Deploy with the infrastructure](#deploy-with-the-infrastructure). SAM is used for local runs.
+{%- else %}
 
     Build and deploy to AWS using SAM:
 
@@ -389,6 +393,7 @@ Settings are read from environment variables (case-insensitive).
     ```
 
     `sam build` runs the Makefile's `build-{{ project_class_name }}Function` target (`BuildMethod: makefile` in `template.yaml`): it exports the main dependencies from `uv.lock`, installs them as Linux x86_64 (manylinux) wheels for Python {{ runtime.python }} with `uv pip install --python-platform x86_64-manylinux_2_34 --python-version {{ runtime.python }} --only-binary :all:`, and copies every project module except the tests. It needs `make` and uv, but not Docker.
+{%- endif %}
 {%- endif %}
 
 {% set emulator_settings -%}

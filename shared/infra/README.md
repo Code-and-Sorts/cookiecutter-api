@@ -19,7 +19,7 @@ infra/
 
 Run Atmos from `infra/`. The `api` component takes the same variables on every cloud: `name`, `stage`, `region`,
 `owner`, `network`, `compute` (`hosting`, `sku`, `runtime`, scaling, `app_settings`), `database` (`capacity`,
-{% if cloud_service == 'Azure Function App' %}`throughput`, {% endif %}`containers`, `databases`, `delete_lock`) and `gateway` (`sku`, `capacity`, `routes`, `health_endpoint`). Only their
+{% if cloud_service != 'GCP Cloud Function' %}`throughput`, {% endif %}`containers`, `databases`, `delete_lock`) and `gateway` (`sku`, `capacity`, `routes`, `health_endpoint`). Only their
 values differ per cloud.
 
 ## Stacks
@@ -69,6 +69,9 @@ With [Atmos](https://atmos.tools/install/) and Terraform installed and signed in
 export GOOGLE_PROJECT=your-project-id
 gcloud auth application-default login
 bash infra/scripts/prepare-function.sh
+{%- elif cloud_service == 'AWS Lambda' %}
+export AWS_PROFILE=your-profile
+bash infra/scripts/prepare-function.sh
 {%- endif %}
 cd infra
 {%- if cloud_service == 'Azure Function App' %}
@@ -112,6 +115,9 @@ terraform test -test-directory=tests/stacks -var-file=/tmp/{{ stacks[0] }}.tfvar
 The Firestore databases and source bucket have `lifecycle { prevent_destroy = true }`. Before a deliberate
 teardown, back up the data, apply with `database.delete_lock: false`, and empty the source bucket
 including object versions. Remove the lifecycle guards only in a temporary local checkout.
+{% elif cloud_service == 'AWS Lambda' -%}
+DynamoDB tables have `lifecycle { prevent_destroy = true }`. For a deliberate teardown, back up the data
+and apply with `database.delete_lock: false` first. Remove the lifecycle guard only in a temporary local checkout.
 {% else -%}
 The database, its containers and the storage account carry `lifecycle { prevent_destroy = true }`, so Terraform
 refuses any plan that would delete or replace them, including one that drops a container no resource uses any
@@ -123,10 +129,6 @@ checkout, never in a commit.
 cd infra
 atmos terraform destroy api -s <stage>
 ```
-{%- if cloud_service == 'Azure Function App' %}
-{%- set cloud_section %}{% include 'shared/infra/_README.azure.md' %}{% endset %}
-{%- elif cloud_service == 'GCP Cloud Function' %}
-{%- set cloud_section %}{% include 'shared/infra/_README.gcp.md' %}{% endset %}
-{%- endif %}
+{%- set cloud_section %}{% include 'shared/infra/_README.' ~ infra_cloud.slug ~ '.md' %}{% endset %}
 
 {{ cloud_section.strip() }}

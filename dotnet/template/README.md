@@ -332,6 +332,10 @@ Resources that use the same container share its records: there is no type discri
     This command builds the project and starts a local API Gateway using SAM CLI, where you can interact with your API endpoints. `sam local start-api` does not enforce API keys.
 
 5. Deploy
+{%- if include_infrastructure %}
+
+    Follow [Deploy with the infrastructure](#deploy-with-the-infrastructure). SAM is used for local runs.
+{%- else %}
 
     ```console
     cd {{ project_class_name }}.Api
@@ -347,6 +351,7 @@ Resources that use the same container share its records: there is no type discri
     ```
 
     An API key identifies a caller but is not strong authentication; for that, add an IAM, Cognito or Lambda authorizer.
+{%- endif %}
 {%- endif %}
 
 {% if cloud_service == 'Azure Function App' %}5{% else %}6{% endif %}. Thunderclient

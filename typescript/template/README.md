@@ -301,6 +301,9 @@ curl -H "Authorization: Bearer $(gcloud auth print-identity-token)" \
 ```
 {% endif %}
 {%- else -%}
+{% if include_infrastructure -%}
+Follow [Deploy with the infrastructure](#deploy-with-the-infrastructure). SAM is used for local runs.
+{% else -%}
 `template.yaml` defines the Lambda function (Node.js {{ runtime.node }}, `nodejs{{ runtime.node }}.x`), one API Gateway route per generated operation, and one DynamoDB table per container.
 
 ```console
@@ -317,6 +320,7 @@ curl -H "x-api-key: <value>" https://<api-id>.execute-api.<region>.amazonaws.com
 ```
 
 `sam local start-api` does not enforce API keys. An API key identifies a caller but is not strong authentication; for that, add an IAM, Cognito or Lambda authorizer.
+{%- endif %}
 {%- endif %}
 
 ## Development
