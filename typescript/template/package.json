@@ -56,23 +56,23 @@
     "@azure/cosmos": "^4.10.4",
     "@azure/functions": "^4.17.1",
     "@azure/identity": "^4.14.1",
-    "@azure/monitor-opentelemetry-exporter": "^1.0.0-beta.45",
+    "@azure/monitor-opentelemetry-exporter": "^1.0.0-beta.48",
 {%- endif %}
 {%- if cloud_service == 'GCP Cloud Function' %}
     "@google-cloud/firestore": "^9.4.1",
     "@google-cloud/functions-framework": "^5.0.5",
 {%- endif %}
 {%- if cloud_service == 'AWS Lambda' %}
-    "@aws-sdk/client-dynamodb": "^3.1197.0",
-    "@aws-sdk/lib-dynamodb": "^3.1197.0",
+    "@aws-sdk/client-dynamodb": "^3.1199.0",
+    "@aws-sdk/lib-dynamodb": "^3.1199.0",
 {%- endif %}
-    "@opentelemetry/api": "^1.9.1",
-    "@opentelemetry/api-logs": "^0.222.0",
-    "@opentelemetry/context-async-hooks": "^2.11.0",
-    "@opentelemetry/core": "^2.11.0",
-    "@opentelemetry/exporter-logs-otlp-proto": "^0.222.0",
-    "@opentelemetry/resources": "^2.11.0",
-    "@opentelemetry/sdk-logs": "^0.222.0",
+    "@opentelemetry/api": "^1.10.0",
+    "@opentelemetry/api-logs": "^0.223.0",
+    "@opentelemetry/context-async-hooks": "^2.12.2",
+    "@opentelemetry/core": "^2.12.2",
+    "@opentelemetry/exporter-logs-otlp-proto": "^0.303.0",
+    "@opentelemetry/resources": "^2.12.2",
+    "@opentelemetry/sdk-logs": "^0.223.3",
     "dotenv": "^18.0.10",
     "inversify": "^8.3.1",
     "reflect-metadata": "^0.2.2",
@@ -96,10 +96,10 @@
     "eslint-config-prettier": "^10.2.0",
     "jest": "^30.5.2",
     "prettier": "^3.10.3",
-    "ts-jest": "^29.4.15",
-    "tsc-alias": "^1.9.12",
+    "ts-jest": "^29.4.16",
+    "tsc-alias": "^1.9.13",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.77.0"
+    "typescript-eslint": "^8.79.0"
   },
   "author": "{{author}}",
   "license": "ISC"
